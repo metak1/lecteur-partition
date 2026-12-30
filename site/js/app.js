@@ -93,7 +93,7 @@ async function jouer() {
 }
 function pause() { if (mesure?.on) return conclureMesure(); arreter(); }
 function arreter() { const q = moteur.joue ? moteur.position() : { b: pos }; actif = false; moteur.stop(); etat(false); veille(!!attente); vue.decompte(null); passage = q.fini ? 0 : q.o ?? passage; placer(q.fini ? 0 : q.b, null, false); }
-const etat = on => { const b = $('#lecture'); b.dataset.joue = on; b.setAttribute('aria-label', on ? 'Pause' : 'Lecture'); b.title = (on ? 'Pause' : 'Lecture') + ' (espace)'; };
+const etat = on => { if (attente) guider(); const b = $('#lecture'); b.dataset.joue = on; b.setAttribute('aria-label', on ? 'Pause' : 'Lecture'); b.title = (on ? 'Pause' : 'Lecture') + ' (espace)'; };
 function image() {
   if (!actif || !moteur.joue) return; const q = moteur.position(); suivi.activite('lecteur', piece()); if (mesure?.on && (q.fini || seance && q.tour > mesure.tour0)) { moteur.stop(); mesure.fin = setTimeout(conclureMesure, 350 + midi.retard() * 1000); return; } if (q.fini) { pause(); return; }
   pos = q.b; passage = q.o ?? passage; const t = Math.min(q.b, P.dureeTotale - 1e-3), L = sonnant(t, !!q.compte); vue.curseur(t); vue.suivre(t); vue.surligner(L); clavier.allumer(mesure && !midi.reglages.montrer ? [] : L); info(lisible(L)); vue.decompte(q.compte ?? null, t); reperer(t); requestAnimationFrame(image);
@@ -108,26 +108,33 @@ function chercher(t, inclus) { // prochain accord des mains choisies, dans l'ord
 }
 const main = () => R.haut || R.bas;
 function etape(t, inclus) {
-  const e = chercher(t, inclus); if (e && seance && !inclus && e.t <= pos + 1e-6) { garderVisite(); return tourSeance(attente.justes >= Math.min(attente.vus - 1, Math.ceil(attente.vus * .85)) && attente.justes > 0, `${attente.justes} sur ${attente.vus} du premier coup`); } if (!e) { if (!main()) { attente.but = null; return info('Active Haut ou Bas'); } if (inclus) { attente.but = null; return; } const { vus, justes } = attente; garderVisite(); attente.vus = attente.justes = 0; passage = 0; placer(moteur.boucle?.debut ?? 0); return info(`Terminé : ${justes} sur ${vus} du premier coup`); }
+  const e = chercher(t, inclus); if (e && seance && !inclus && e.t <= pos + 1e-6) { garderVisite(); return tourSeance(attente.justes >= Math.min(attente.vus - 1, Math.ceil(attente.vus * .85)) && attente.justes > 0, `${attente.justes} sur ${attente.vus} du premier coup`); } if (!e) { if (!main()) { attente.but = null; return info('Active Haut ou Bas'); } if (inclus) { attente.but = null; const d = moteur.boucle?.debut ?? 0; if (t > d + 1e-6) { passage = 0; placer(d); } return; } const { vus, justes } = attente; garderVisite(); attente.vus = attente.justes = 0; passage = 0; placer(moteur.boucle?.debut ?? 0); return info(`Terminé : ${justes} sur ${vus} du premier coup`), $('#guide-texte').textContent = `Terminé : ${justes} sur ${vus} du premier coup. Tu peux recommencer.`; }
   const avant = pos; attente.but = new Set(e.notes.map(n => n.midi)); attente.notes = e.notes; attente.faits = new Set(); attente.rate = false; if (!moteur.boucle) passage = e.passage; pos = e.t;
   attente.admis = new Set(P.notes.filter(n => n.ornement && n.debut > avant - .5 && n.debut < e.t + 1 || n.debut < e.t - .02 && n.debut + n.duree > e.t + .02).map(n => n.midi)); // ornements et notes déjà tenues
   vue.bulle(null); vue.curseur(e.t); vue.libreJusque = 0; let k = 0; const suit = () => { if (attente?.but && !actif && pos === e.t && k++ < 40) { vue.suivre(e.t); requestAnimationFrame(suit); } }; suit(); reperer(e.t); montrer();
 }
-function montrer() { const L = attente.notes.filter(n => !attente.faits.has(n.midi)); vue.surligner(L); clavier.allumer(midi.reglages.montrer ? L : []); info(midi.reglages.montrer ? 'Joue ' + lisible(L) : 'À toi'); }
+function montrer() { const L = attente.notes.filter(n => !attente.faits.has(n.midi)); vue.surligner(L); clavier.allumer(midi.reglages.montrer ? L : []); info(midi.reglages.montrer ? 'Joue ' + lisible(L) : 'À toi'); guider(); }
+// Bandeau du mode sans tempo : ce qu'il faut jouer, et ce que l'appli a entendu
+function guider(faux) {
+  const g = $('#guide'); g.hidden = !attente || !!seance || actif; if (g.hidden) return; const n = attente.notes?.filter(n => !attente.faits.has(n.midi)) ?? [], t = $('#guide-texte');
+  $('#guide-titre').textContent = midi.reglages.montrer && n.length ? 'Joue ' + [...n].sort((a, b) => a.midi - b.midi).map(n => n.nom + n.octave).join(' + ') : 'À toi : joue les notes sous le curseur'; t.dataset.e = faux ? 'faux' : '';
+  t.textContent = faux ?? (attente.entendu ? n.length < attente.but?.size ? 'Bien. Il manque encore cette note.' : 'La partition avance quand tu joues juste.' : midi.pianos().length ? 'La partition t’attend. Aucune note reçue de ton piano pour l’instant.' : 'La partition t’attend. Aucun piano détecté : joue sur le clavier à l’écran.');
+}
+$('#guide-fin').onclick = () => { finAttente(); placer(pos, null, false); };
 function frapper(m) { // -> 'juste', 'faux' ou 'libre'
-  suivi.activite('lecteur', piece()); if (!attente?.but || actif) return 'libre'; if (!attente.but.has(m)) { if (attente.admis.has(m)) return 'libre'; attente.rate = true; const o = attente.notes.find(n => n.midi % 12 === m % 12 && !attente.faits.has(n.midi)); info(`${NOMS[m % 12]}${Math.floor(m / 12) - 1}${o ? ` : joue plus ${m < o.midi ? 'haut' : 'bas'}` : midi.reglages.montrer ? ` ✗ ${lisible(attente.notes.filter(n => !attente.faits.has(n.midi)))}` : ' ✗'}`); return 'faux'; }
+  suivi.activite('lecteur', piece()); if (!attente?.but || actif) return 'libre'; attente.entendu = true; if (!attente.but.has(m)) { if (attente.admis.has(m)) return 'libre'; attente.rate = true; const o = attente.notes.find(n => n.midi % 12 === m % 12 && !attente.faits.has(n.midi)); info(`${NOMS[m % 12]}${Math.floor(m / 12) - 1}${o ? ` : joue plus ${m < o.midi ? 'haut' : 'bas'}` : midi.reglages.montrer ? ` ✗ ${lisible(attente.notes.filter(n => !attente.faits.has(n.midi)))}` : ' ✗'}`); guider(`Reçu : ${NOMS[m % 12]}${Math.floor(m / 12) - 1}.${o ? ` C’est la bonne note, mais une octave trop ${m < o.midi ? 'bas' : 'haut'}.` : ' Ce n’est pas la bonne note.'}`); return 'faux'; }
   attente.faits.add(m); if (attente.faits.size < attente.but.size) { montrer(); return 'juste'; } attente.vus++; if (!attente.rate) attente.justes++; visiter(vue.mesureA(pos), attente.rate); etape(pos, false); return 'juste';
 }
-function finAttente() { garderVisite(); attente = null; $('#piano').setAttribute('aria-pressed', false); veille(false); }
+function finAttente() { garderVisite(); attente = null; guider(); $('#piano').setAttribute('aria-pressed', false); veille(false); }
 $('#piano').onclick = async () => {
   if (seance) return finSeance(); if (mesure) { annulerMesure(); return; } if (attente) { finAttente(); if (!actif) placer(pos, null, false); return; } if (actif) pause(); annot.basculer(false); const D = difficiles(travail(), P.mesures.length);
   const oui = midi.dialogue({ action: 'Commencer', montrer: true, texte: 'Avec les deux mains, joue toutes les notes affichées. Coupe Haut ou Bas pour n’en travailler qu’une. Sans piano, joue sur le clavier à l’écran.', son: () => moteur, modes: [
     { v: 'attente', t: 'Sans tempo', d: 'La partition t’attend et avance quand tu joues les bonnes notes.' },
     { v: 'mesure', t: 'En mesure', d: 'Joue avec le métronome, puis découvre ton résultat : notes, rythme et nuances.' },
     { v: 'passages', t: 'Mes passages difficiles', non: !D.length, d: D.length ? `À travailler : ${D.slice(0, 3).map(nomPassage).join(', ')}.` : 'Joue d’abord la partition avec ton piano : l’appli notera les mesures à revoir.' }] });
-  const mode = await oui; if (!mode || !P) return; moteur.reveiller(); if (mode === 'passages') return lancerSeance(D.slice(0, 3)); if (mode === 'mesure') return lancerMesure(); attente = { vus: 0, justes: 0 }; $('#piano').setAttribute('aria-pressed', true); veille(true); placer(pos);
+  const mode = await oui; if (!mode || !P) return; moteur.reveiller(); if (!R.haut && !R.bas) { R.haut = R.bas = true; majMains(); garder(); } if (mode === 'passages') return lancerSeance(D.slice(0, 3)); if (mode === 'mesure') return lancerMesure(); attente = { vus: 0, justes: 0 }; $('#piano').setAttribute('aria-pressed', true); veille(true); placer(pos);
 };
-midi.ecouter(e => { if (e.type === 'on') { if (attente && actif && !mesure) pause(); // jouer pendant l'écoute rend la main au pianiste
+midi.ecouter(e => { if (e.type === 'etat' && attente) guider(); if (e.type === 'on') { if (attente && actif && !mesure) pause(); // jouer pendant l'écoute rend la main au pianiste
   if (midi.reglages.son) moteur.enfoncer(e.midi, e.force); if (mesure?.on && actif) { frapperMesure(e.midi, e.timeStamp, e.force); clavier.jouee(e.midi, 'libre'); } else { clavier.jouee(e.midi, frapper(e.midi)); if (!attente && !actif && !mesure) info('Touche « Mon piano »'); } } else if (e.type === 'off') moteur.relacher(e.midi); });
 midi.reconnecter();
 
