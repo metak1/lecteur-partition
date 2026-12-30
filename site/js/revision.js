@@ -1,6 +1,7 @@
 // Révision espacée : une question ratée revient le jour même, puis après 1, 3, 7 et 14 jours si elle est juste.
 import { EXERCICES, refaire, melanger } from './exercices.js';
-const DELAIS = [1, 3, 7, 14], TAILLE = 10; export const jour = (d = new Date()) => Math.floor((d - d.getTimezoneOffset() * 6e4) / 864e5);
+const DELAIS = [1, 3, 7, 14], TAILLE = 10; 
+import { jour } from './revision-jour.js'; export { jour };
 // C : { carte: { b: réussites de suite, du: jour } }
 export function noter(C, carte, juste) {
   if (!carte) return; const c = C[carte], j = jour(); if (!juste) { C[carte] = { b: 0, du: j }; return; } if (!c || c.du > j) return;

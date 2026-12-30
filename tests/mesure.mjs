@@ -1,0 +1,17 @@
+// Jugement du jeu en mesure, passages difficiles et fusion des suivis. node tests/mesure.mjs
+import fs from 'node:fs'; import { juger, battements, noterMesure, difficiles, etapes } from '../site/js/mesure.js';
+let ko = 0; const ok = (n, c, d = '') => { ko += !c; console.log(c ? 'OK   ' : 'ECHEC', n, d); };
+const p = JSON.parse(fs.readFileSync(new URL('../site/partition.json', import.meta.url))), vus = new Set(); p.jouables = p.notes.filter(n => !n.liee && !vus.has(n.debut + '|' + n.midi + '|' + n.portee) && vus.add(n.debut + '|' + n.midi + '|' + n.portee));
+const F = p.dureeTotale, S = [{ a: 0, z: F }], v = 1.6, base = { S, l0: 0, l1: F + .01, vitesse: () => v }, jeu = (f = () => ({})) => { const vus = new Set(); return p.jouables.filter(n => !n.ornement).map((n, i) => ({ m: n.midi, l: n.debut, force: .6, ...f(n, i) })).filter(h => { const k = h.m + '|' + h.l; return h.m && !vus.has(k) && vus.add(k); }); };
+let r = juger(p, { ...base, H: jeu() }); ok('jeu parfait', r.notes === 100 && r.rythme === 100 && r.trop === 0 && r.recul === 0 && !r.manquees.length, `${r.bons}/${r.total}`); const total = r.total;
+r = juger(p, { ...base, H: jeu(n => ({ l: n.debut + .08 * v })) }); ok('retard constant : signalé, pas puni', r.rythme === 100 && r.recul === 80, `${r.recul} ms`);
+r = juger(p, { ...base, H: jeu((n, i) => i % 5 ? {} : { m: 0 }) }); ok('notes oubliées', r.bons < total && r.rythme === 100 && r.notes === Math.round(r.bons / r.total * 100) && r.manquees.length > 0, `${r.bons}/${r.total}`);
+r = juger(p, { ...base, H: [...jeu(), { m: 100, l: 3 }, { m: 101, l: 5 }] }); ok('notes en trop', r.trop === 2 && r.bons === total);
+r = juger(p, { ...base, H: jeu((n, i) => ({ l: n.debut + (i % 4 ? 0 : .16 * v) })) }); ok('notes décalées', r.bons >= total - 3 && r.rythme > 55 && r.rythme < 95 && r.decalees.length > 0, `${r.rythme} %`);
+r = juger(p, { ...base, H: jeu(), mains: [true, false] }); ok('une seule main attendue', r.total < total && r.trop > 0);
+r = juger(p, { ...base, S: [{ a: 0, z: 8 }, { a: 0, z: 8 }], l1: 16, H: [...jeu().filter(h => h.l < 8), ...jeu().filter(h => h.l < 8).map(h => ({ ...h, l: h.l + 8 }))] }); ok('reprise ou boucle : deux passages comptés', r.notes === 100 && r.trop === 0 && r.bons === r.total);
+const nu = [{ t: 0, v: 'p' }, { t: 8, v: 'f' }], avec = (a, b) => juger({ ...p, nuances: nu }, { ...base, H: jeu(n => ({ force: n.debut < 8 ? a : b })) }).nuances.etat; ok('nuances', avec(.3, .8) === 'net' && avec(.6, .62) === 'plat' && avec(.8, .4) === 'inverse' && juger(p, { ...base, H: jeu() }).nuances.etat === 'inconnues');
+const B = battements([{ debut: 0, duree: 1, chiffrage: '3/4' }, { debut: 1, duree: 3, chiffrage: '3/4' }, { debut: 4, duree: 3, chiffrage: '6/8' }]); ok('battements : levée, 3/4 puis 6/8', JSON.stringify(B.map(b => [b.t, +b.fort])) === '[[0,0],[1,1],[2,0],[3,0],[4,1],[5.5,0]]', JSON.stringify(B.map(b => b.t)));
+const T = { m: {} }; for (const [i, e] of [[2, 1], [3, .5], [4, .6], [9, .3], [20, .05]]) noterMesure(T, i, e); let D = difficiles(T, 30); ok('passages difficiles', JSON.stringify(D.map(d => [d.a, d.z])) === '[[2,4],[9,9]]'); for (let k = 0; k < 3; k++) for (const i of [2, 3, 4, 9]) noterMesure(T, i, 0); D = difficiles(T, 30); ok('un passage bien joué sort de la liste', D.length === 0);
+const E = etapes(p, 0, 1); ok('étapes', E.length === 6 && E[0].haut && !E[0].bas && !E[1].haut && E[5].tempo === 100);
+console.log('ÉCHECS :', ko); process.exit(ko ? 1 : 0);

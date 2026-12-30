@@ -42,9 +42,9 @@ function mesurer(M, boite, fini) {
   }, 60); return arreter;
 }
 // Fenêtre de branchement -> vrai si l'on commence
-export function dialogue({ texte, action, montrer, son }) {
+export function dialogue({ texte, action, montrer, son, modes }) { // modes : [{ v, t, d, non? }] -> la valeur choisie
   return new Promise(fini => {
-    const d = document.createElement('dialog'); d.id = 'fen-piano'; d.innerHTML = `<h2>Jouer sur mon piano</h2><p>${texte}</p><p class="etat-piano" role="status"></p>${IOS && !possible() ? AIDE() : ''}<label class="case"><input type="checkbox" data-r="son"> Entendre mes notes dans l’app <small>(à décocher si ton piano a déjà son propre son)</small></label>${montrer ? '<label class="case"><input type="checkbox" data-r="montrer"> Montrer les touches à jouer</label>' : ''}${son && possible() ? '<div class="delai"><p role="status"></p><p class="actions"><button data-mesurer>Mesurer le délai</button><button data-zero>Remettre à zéro</button></p></div>' : ''}<footer><button class="plein" data-ok>${action}</button><button data-non>Fermer</button></footer>`;
+    const d = document.createElement('dialog'); d.id = 'fen-piano'; d.innerHTML = `<h2>Jouer sur mon piano</h2><p>${texte}</p>${modes ? `<div class="modes-piano" role="radiogroup" aria-label="Façon de jouer">${modes.map((m, i) => `<label class="case"><input type="radio" name="mode" value="${m.v}" ${i ? '' : 'checked'} ${m.non ? 'disabled' : ''}> <b>${m.t}</b> <small>${m.d}</small></label>`).join('')}</div>` : ''}<p class="etat-piano" role="status"></p>${IOS && !possible() ? AIDE() : ''}<label class="case"><input type="checkbox" data-r="son"> Entendre mes notes dans l’app <small>(à décocher si ton piano a déjà son propre son)</small></label>${montrer ? '<label class="case"><input type="checkbox" data-r="montrer"> Montrer les touches à jouer</label>' : ''}${son && possible() ? '<div class="delai"><p role="status"></p><p class="actions"><button data-mesurer>Mesurer le délai</button><button data-zero>Remettre à zéro</button></p></div>' : ''}<footer><button class="plein" data-ok>${action}</button><button data-non>Fermer</button></footer>`;
     const z = d.querySelector('.delai'), dit = z?.querySelector('p'), bm = z?.querySelector('[data-mesurer]'), b0 = z?.querySelector('[data-zero]'); let arreter = null, prepare = false;
     const majDelai = t => { if (!z || arreter || prepare) return; z.hidden = !pianos().length; bm.textContent = 'Mesurer le délai'; b0.hidden = !reglages.delai; dit.textContent = t ?? (reglages.delai ? `Délai compensé : ${reglages.delai} ms.` : 'L’app te trouve toujours en retard, surtout en Bluetooth ? Mesure le délai de ton piano.'); };
     const p = d.querySelector('.etat-piano'), maj = () => { p.textContent = etat(); p.dataset.ok = pianos().length > 0; majDelai(); }, fin = ecouter(o => o.type === 'etat' && maj()); let oui = false; maj();
@@ -58,6 +58,6 @@ export function dialogue({ texte, action, montrer, son }) {
       };
       b0.onclick = () => { reglages.delai = 0; garder(); majDelai(); };
     }
-    d.querySelector('[data-ok]').onclick = () => { oui = true; d.close(); }; d.querySelector('[data-non]').onclick = () => d.close(); d.onclose = () => { arreter?.(); fin(); d.remove(); fini(oui); }; document.body.append(d); d.showModal(); connecter();
+    d.querySelector('[data-ok]').onclick = () => { oui = modes ? d.querySelector('[name=mode]:checked').value : true; d.close(); }; d.querySelector('[data-non]').onclick = () => d.close(); d.onclose = () => { arreter?.(); fin(); d.remove(); fini(oui); }; document.body.append(d); d.showModal(); connecter();
   });
 }

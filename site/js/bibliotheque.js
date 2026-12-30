@@ -8,6 +8,7 @@ const tx = async (mode, f) => { const db = await ouvrir(); return new Promise((o
 export const lister = async () => (await tx('readonly', t => t.objectStore('fiches').getAll())).sort((a, b) => b.date - a.date);
 export const lire = id => tx('readonly', t => t.objectStore('contenus').get(id));
 export const supprimer = id => tx('readwrite', t => { t.objectStore('fiches').delete(id); t.objectStore('contenus').delete(id); });
+export const remettre = (fiche, partition, images) => tx('readwrite', t => { t.objectStore('fiches').put(fiche); t.objectStore('contenus').put({ partition, images }, fiche.id); }); // depuis une sauvegarde
 export async function ajouter(partition, images) {
   const id = 'p' + Date.now().toString(36);
   await tx('readwrite', t => { t.objectStore('fiches').put({ id, titre: partition.titre, compositeur: partition.compositeur, date: Date.now() }); t.objectStore('contenus').put({ partition, images }, id); });

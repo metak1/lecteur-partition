@@ -19,21 +19,24 @@ export class Vue {
       v._zones = el('g', { class: 'zones' }, v); v._image = el('image', { x: 0, y: 0, width: s.largeur, height: s.hauteur }, v); v._src = urls[i];
       v._surl = el('g', { class: 'surlignage' }, v); v._noms = el('g', { class: 'noms', 'font-size': (1.45 * s.interligne).toFixed(1) }, v);
       v._doigts = el('g', { class: 'doigts', 'font-size': (1.3 * s.interligne).toFixed(1) }, v);
+      v._marques = el('g', { class: 'marques' }, v); v._annot = el('g', { class: 'annot' }, v);
       v._curseur = el('line', { class: 'curseur', y1: s.portees[0][0] - 1.6 * s.interligne, y2: s.portees.at(-1)[1] + 1.6 * s.interligne, 'stroke-width': .32 * s.interligne, visibility: 'hidden' }, v);
       v._dessus = el('g', {}, v); v._i = i; this.piste.append(v); this.obs.observe(v); return v;
     });
-    const vus = new Set();
-    for (const n of p.notes) {
-      const v = this.svgs[n.systeme], s = p.systemes[n.systeme];
-      if (n.nx !== undefined) { const k = [n.systeme, n.portee, n.nx, n.ny].join(); if (!vus.has(k)) { vus.add(k); el('text', { x: n.nx, y: n.ny, class: 'nom p' + n.portee }, v._noms).textContent = n.nom; } }
-      n._s = s;
-    }
+    for (const n of p.notes) n._s = p.systemes[n.systeme];
     // Points de passage du curseur
     this.pts = p.systemes.map(() => []); const parM = p.mesures.map(() => []);
     for (const [t, s, x] of p.reperes) { const m = this.mesureA(t, s); if (m >= 0) parM[m].push([t, x]); }
     this.reperes = parM.map((L, i) => { const m = p.mesures[i], d = L.length ? L : [[m.debut, m.x0 + .5 * p.systemes[m.systeme].interligne]]; if (d[0][0] > m.debut + 1e-4) d.unshift([m.debut, Math.max(m.x0, d[0][1] - 3 * p.systemes[m.systeme].interligne)]); return d.filter((q, k) => !k || q[1] > d[k-1][1]); });
-    this.chiffrer(); this.etiqueter(); this.zone.scrollTo(0, 0);
+    this.nommer(); this.chiffrer(); this.etiqueter(); this.zone.scrollTo(0, 0);
   }
+  // Noms ; une note corrigée est soulignée, une note supprimée devient une croix
+  nommer() {
+    const vus = new Set(); for (const v of this.svgs) v._noms.replaceChildren();
+    for (const n of this.p.notes) { if (n.nx === undefined) continue; const k = [n.systeme, n.portee, n.nx, n.ny].join(); if (vus.has(k)) continue; vus.add(k); el('text', { x: n.nx, y: n.ny, class: `nom p${n.portee}${n.supprimee ? ' supprimee' : n.modifiee ? ' modifiee' : ''}` }, this.svgs[n.systeme]._noms).textContent = n.supprimee ? '×' : n.nom; }
+  }
+  // Résultat du jeu en mesure : notes manquées et décalées
+  marquer(manquees = [], decalees = []) { for (const v of this.svgs) v._marques.replaceChildren(); for (const [L, c] of [[manquees, 'manquee'], [decalees, 'decalee']]) for (const n of L) { const u = this.p.systemes[n.systeme].interligne; el('ellipse', { cx: n.x, cy: n.y, rx: 1.15 * u, ry: .95 * u, class: c, 'stroke-width': .22 * u }, this.svgs[n.systeme]._marques); } }
   // Chiffres des doigts ; ceux déjà imprimés sur la page ne sont pas répétés
   chiffrer() {
     const vus = new Set(); this.chiffres = []; for (const v of this.svgs) v._doigts.replaceChildren();

@@ -101,13 +101,14 @@ const SMUFL = new Map([
 ]);
 for (let i = 0; i < 10; i++) { SMUFL.set(0xE080 + i, T('chiffre', i)); SMUFL.set(0xE880 + i, T('nolet', i)); }
 for (let i = 1; i < 6; i++) for (const b of [0xED10, 0xED80]) SMUFL.set(b + i, T('doigt', i)); // doigtés imprimés
+for (const [u, v] of [[0xE520, 'p'], [0xE521, 'm'], [0xE522, 'f'], [0xE523, 'r'], [0xE524, 's'], [0xE525, 'z'], [0xE529, 'pppp'], [0xE52A, 'ppp'], [0xE52B, 'pp'], [0xE52C, 'mp'], [0xE52D, 'mf'], [0xE52E, 'pf'], [0xE52F, 'ff'], [0xE530, 'fff'], [0xE531, 'ffff'], [0xE534, 'fp'], [0xE535, 'fz'], [0xE536, 'sf'], [0xE537, 'sfp'], [0xE539, 'sfz'], [0xE53B, 'sffz'], [0xE53C, 'rf'], [0xE53D, 'rfz']]) SMUFL.set(u, T('dyn', v)); // nuances
 for (let i = 0; i < 6; i++) { SMUFL.set(0xE4E5 + i, T('sil', 1 / 2 ** i)); }
 for (let i = 0; i < 5; i++) { SMUFL.set(0xE240 + 2 * i, T('crochet', i + 1)); SMUFL.set(0xE241 + 2 * i, T('crochet', i + 1)); }
 // Anciennes polices (Petrucci, Maestro, Opus…) : disposition « Sonata », codes Mac et WinAnsi.
 const SONATA = new Map();
 for (const [s, t] of [['\u0153\u00CF', T('tete', 1)], ['\u02D9\u00FA', T('tete', 2)], ['w', T('tete', 4)], ['W', T('tete', 8)], ['&', T('cle', 'G0')], ['?', T('cle', 'F0')], ['B', T('cle', 'C0')], ['V', T('cle', 'G-1')],
   ['#', T('alt', 1)], ['b', T('alt', -1)], ['n', T('alt', 0)], ['\u2039\u00DC', T('alt', 2)], ['\u222B\u00BA', T('alt', -2)], ['\u2211\u00B7', T('sil', 4)], ['\u00D3\u00EE', T('sil', 2)], ['\u0152\u00CE', T('sil', 1)],
-  ['\u2030\u00E4', T('sil', .5)], ['\u2248\u00C5', T('sil', .25)], ['\u00AE\u00A8', T('sil', .125)], ['jJ', T('crochet', 1)], ['rR', T('crochet', 2)], ['.', T('point')], ['c', T('mes', 'C')], ['C', T('mes', 'C|')]])
+  ['\u2030\u00E4', T('sil', .5)], ['\u2248\u00C5', T('sil', .25)], ['\u00AE\u00A8', T('sil', .125)], ['jJ', T('crochet', 1)], ['rR', T('crochet', 2)], ['.', T('point')], ['p', T('dyn', 'p')], ['f', T('dyn', 'f')], ['P', T('dyn', 'mp')], ['F', T('dyn', 'mf')], ['c', T('mes', 'C')], ['C', T('mes', 'C|')]])
   for (const c of s) SONATA.set(c.codePointAt(0), t);
 for (let i = 0; i < 10; i++) SONATA.set(48 + i, T('chiffre', i));
 const RE_SONATA = /opus(?!.*text)|maestro(?!.*(text|times))|petrucci|sonata|engraver(?!.*text)|helsinki(?!.*text)|inkpen2(?!.*(text|script))|reprise(?!.*(text|title|stamp|script))/i;
@@ -126,7 +127,7 @@ function classer(nom, u, police) {
     if ((m = /^scripts\.(var)?(segno|coda)$/.exec(nom))) return T('nav', m[2]);
     if ((m = /^fattened\.(\w+)/.exec(nom)) && CHIFFRES.includes(m[1])) return T('fois', CHIFFRES.indexOf(m[1]));
     if (EMM.test(nom)) return T('autre');
-    if (/emmentaler|feta/i.test(police)) { const i = CHIFFRES.indexOf(nom); return i >= 0 ? T('chiffre', i) : T('autre'); }
+    if (/emmentaler|feta/i.test(police)) { const i = CHIFFRES.indexOf(nom), d = { sid71: 'f', sid78: 'm', sid81: 'p', sid83: 'r', sid84: 's', sid91: 'z' }[nom] ?? (/^[fmprsz]$/.test(nom) ? nom : null); if (d) return T('dyn', d); return i >= 0 ? T('chiffre', i) : T('autre'); }
     if ((m = /^uni(E[0-9A-F]{3})/.exec(nom))) u = parseInt(m[1], 16);
   }
   if (u >= 0xE000 && u <= 0xF3FF) return SMUFL.get(u) ?? T('autre');

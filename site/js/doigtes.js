@@ -86,7 +86,7 @@ export function doigterPartition(jouables, W) {
 }
 // Corrections de l'utilisateur
 const accord = (jouables, n) => jouables.filter(o => o.portee === n.portee && Math.abs(o.debut - n.debut) < .02).sort((a, b) => n.portee ? b.midi - a.midi : a.midi - b.midi); // du pouce vers le petit doigt
-export function doigtsPossibles(jouables, n) { const A = accord(jouables, n), i = A.indexOf(n), libre = A.length > 5 || Math.abs(A.at(-1).midi - A[0].midi) > 16; return [1, 2, 3, 4, 5].filter(f => libre || f > i && f <= 6 - A.length + i); }
+export function doigtsPossibles(jouables, n) { const A = accord(jouables, n), i = A.indexOf(n); if (i < 0) return []; const libre = A.length > 5 || Math.abs(A.at(-1).midi - A[0].midi) > 16; return [1, 2, 3, 4, 5].filter(f => libre || f > i && f <= 6 - A.length + i); }
 export function corriger(jouables, n, f) { // f : 1 à 5, ou rien pour revenir au conseil ; une correction voisine devenue impossible est retirée
   if (!f) { delete n.corrige; return; } n.corrige = f; const A = accord(jouables, n), i = A.indexOf(n); A.forEach((o, j) => { if (o !== n && o.corrige && (o.corrige - f) * Math.sign(j - i) < Math.abs(j - i)) delete o.corrige; });
 }

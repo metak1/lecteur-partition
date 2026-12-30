@@ -51,7 +51,7 @@ export class Moteur {
   enfoncer(m, force = .8) { if (!this.ctx) return; this.relacher(m, true); const v = this.voix(m, this.ctx.currentTime, this.libre, .3 + .6 * force); if (v) (this.tenues ??= new Map()).set(m, v); }
   relacher(m, vite) { const v = this.tenues?.get(m); if (v) { this.tenues.delete(m); this.lacher(v, this.ctx.currentTime, vite); } }
 
-  // Métronome : this.metro = { mes: temps par mesure }, calé sur la même horloge que les notes
+  // Métronome : this.metro = { mes: temps par mesure, temps?: [{ t, fort }] pour une vraie partition }, calé sur la même horloge que les notes
   clic(t, fort) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = fort ? 1600 : 1100; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(fort ? .5 : .28, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .05); o.connect(g); g.connect(this.libre); o.start(t); o.stop(t + .06); (this.clics ??= new Set()).add(o); o.onended = () => this.clics.delete(o); this.journalClics?.push(t); }
 
   // ---- Ordre de jeu : segments {a, z} quand la partition a des reprises ----
@@ -75,7 +75,7 @@ export class Moteur {
       if (this.sil) { // silence de départ, au tempo en cours
         const v = this.vitesse(this.B), par = this.sil.battements / this.sil.temps; let pas = Math.min(this.sil.reste, v * .05);
         if (this.metro) { const q = this.sil.reste / par; if (Math.abs(q - Math.round(q)) < 1e-4) this.clic(this.T, Math.round(q) % this.metro.mes === 0); pas = Math.min(pas, this.sil.reste - (Math.ceil(q - 1e-4) - 1) * par); }
-        this.segs.push({ t: this.T, b: this.B, v: 0, o: this.is, compte: Math.ceil(this.sil.reste / par - EPS), reste: this.sil.reste, vs: v }); this.T += pas / v; this.sil.reste -= pas; if (this.sil.reste < EPS) this.sil = null; continue;
+        this.segs.push({ t: this.T, b: this.B, v: 0, o: this.is, k: this.tours ?? 0, compte: Math.ceil(this.sil.reste / par - EPS), reste: this.sil.reste, vs: v }); this.T += pas / v; this.sil.reste -= pas; if (this.sil.reste < EPS) this.sil = null; continue;
       }
       const bl = this.boucle, O = bl ? null : this.ordre; let seg = O?.[this.is];
       if (O && !(seg && this.B >= seg.a - EPS && this.B <= seg.z + EPS)) seg = O[this.is = this.segmentDe(this.B)]; // boucle ou reprises changées en cours de route
@@ -84,11 +84,11 @@ export class Moteur {
         for (const v of this.actives) if (!v.fini) this.lacher(v, this.T);
         if (bl) { this.B = bl.debut; this.tours = (this.tours ?? 0) + 1; if (bl.fin - bl.debut < .01) return this.stop(); continue; }
         if (seg && O[this.is + 1]) { this.B = O[++this.is].a; continue; }
-        this.segs.push({ t: this.T, b: this.B, v: 0, o: this.is, fini: true }); clearInterval(this.minuterie); return;
+        this.segs.push({ t: this.T, b: this.B, v: 0, o: this.is, k: this.tours ?? 0, fini: true }); clearInterval(this.minuterie); return;
       }
       const v = this.vitesse(this.B); let pas = Math.min(v * .05, fin - this.B);
       for (const t of this.tempos) if (t.debut > this.B + EPS) { pas = Math.min(pas, t.debut - this.B); break; }
-      const a = this.B, z = a + pas; this.segs.push({ t: this.T, b: a, v, o: this.is }); if (this.metro) for (let k = Math.ceil(a - EPS); k < z - EPS; k++) this.clic(this.T + Math.max(0, k - a) / v, k % this.metro.mes === 0);
+      const a = this.B, z = a + pas; this.segs.push({ t: this.T, b: a, v, o: this.is, k: this.tours ?? 0 }); if (this.metro?.temps) { for (const q of this.metro.temps) if (q.t >= a - EPS && q.t < z - EPS) this.clic(this.T + Math.max(0, q.t - a) / v, q.fort); } else if (this.metro) for (let k = Math.ceil(a - EPS); k < z - EPS; k++) this.clic(this.T + Math.max(0, k - a) / v, k % this.metro.mes === 0);
       for (const x of this.actives) if (!x.fini && x.fin < z - EPS) this.lacher(x, this.T + Math.max(0, x.fin - a) / v);
       for (let i = this.rang(a - EPS); i < this.notes.length && this.notes[i].debut < z - EPS; i++) {
         const n = this.notes[i], quand = this.T + (n.debut - a) / v;
@@ -107,7 +107,7 @@ export class Moteur {
     if (!this.segs.length) return { b: this.B ?? 0 };
     const t = this.ctx.currentTime - Math.min(.3, this.ctx.outputLatency || this.ctx.baseLatency || 0) - recul; let s = this.segs[0];
     for (let i = this.segs.length - 1; i >= 0; i--) if (this.segs[i].t <= t) { s = this.segs[i]; break; }
-    return { b: s.b + Math.max(0, t - s.t) * s.v, o: s.o, compte: s.compte, avant: s.reste === undefined ? undefined : s.reste - Math.max(0, t - s.t) * s.vs, fini: s.fini && t >= s.t };
+    return { b: s.b + Math.max(0, t - s.t) * s.v, o: s.o, tour: s.k, compte: s.compte, avant: s.reste === undefined ? undefined : s.reste - Math.max(0, t - s.t) * s.vs, fini: s.fini && t >= s.t };
   }
   niveau() { if (!this.sonde) return 0; const d = new Float32Array(this.sonde.fftSize); this.sonde.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length); }
 }

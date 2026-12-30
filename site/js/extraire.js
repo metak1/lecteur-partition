@@ -531,7 +531,7 @@ export async function extraire(mupdf, octets, nomFichier = 'Partition', progres 
   for (const n of notes) if (n.prec && n.t.alt === undefined) { n.t.a = n.prec.t.a; n.t.midi = n.prec.t.midi; }
   // --- tempo
   const tempos = lireTempos(sys, mesures, ctx);
-  lireDoigts(notes, sys);
+  lireDoigts(notes, sys); const nuances = lireNuances(sys, N);
   // --- images
   const imgs = [];
   if (options.images !== false) for (let i = 0; i < sys.length; i++) { progres(`Image du système ${i + 1} sur ${sys.length}`, .6 + .4 * i / sys.length); imgs.push(rendre(mupdf, doc, sys, i)); await 0; }
@@ -551,7 +551,7 @@ export async function extraire(mupdf, octets, nomFichier = 'Partition', progres 
   const ordre = segments(J); if (ordre) ctx.choix.add(`Reprises : mesures jouées dans l’ordre ${enTexte(J, ordre)}.`);
   progres('Terminé', 1);
   return {
-    partition: { version: 1, ...entete(P1[0], sys[0], nomFichier), unite: 'noire', dureeTotale: +(T / N).toFixed(5), tempos, mesures: mesures.map(m => m.o), systemes: systemesJ, notes: res, reperes, controle: { incoherentes, ambigues, choix: [...ctx.choix] } },
+    partition: { version: 1, ...entete(P1[0], sys[0], nomFichier), unite: 'noire', dureeTotale: +(T / N).toFixed(5), tempos, mesures: mesures.map(m => m.o), systemes: systemesJ, notes: res, reperes, nuances, controle: { incoherentes, ambigues, choix: [...ctx.choix] } },
     images: imgs.map(i => i.png),
   };
 }
@@ -626,6 +626,18 @@ function effacerVoisins(p, enHaut, enBas, yHaut, yBas) {
     while (pile.length) { const q = pile.pop(), qy = q / W | 0, qx = q % W; comp.push(q); if (qy >= yHaut && qy <= yBas) { garde = true; break; } for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const a = qx + dx, b = qy + dy; if (a < 0 || b < 0 || a >= W || b >= H) continue; const c = b * W + a; if (!vu[c] && px[b * st + a] <= 235) { vu[c] = 1; pile.push(c); } } }
     if (!garde) for (const q of comp) px[(q / W | 0) * st + q % W] = 255;
   }
+}
+// Nuances imprimées (pp à ff) : { t, v, portee } ; sans portée, la nuance vaut pour les deux mains
+function lireNuances(sys, N) {
+  const out = []; sys.forEach(s => {
+    const { sp, P } = s, L = P.glyphes.filter(g => g.c === 'dyn' && g.y > s.yH - 2 * sp && g.y < s.yB + 2 * sp).sort((a, b) => a.x - b.x), mots = [];
+    for (const g of L) { const m = mots.find(m => Math.abs(m.y - g.y) < .4 * sp && g.x - m.x1 > 0 && g.x - m.x1 < 2.1 * sp); if (m) { m.v += g.v; m.x1 = g.x; } else mots.push({ v: g.v, x: g.x, x1: g.x, y: g.y }); }
+    for (const m of mots) {
+      const v = m.v === 'fp' || m.v === 'sfp' ? 'p' : m.v; if (!/^(p{1,4}|mp|mf|f{1,4})$/.test(v)) continue; const xc = (m.x + m.x1) / 2 + .6 * sp, me = s.mes.filter(o => o.x0 <= xc + sp).at(-1) ?? s.mes[0]; if (!me) continue;
+      const e = me.E.filter(o => !o.orn && !o.petit && !o.plein).sort((a, b) => Math.abs(a.x + .6 * sp - xc) - Math.abs(b.x + .6 * sp - xc))[0], k = s.st.findIndex(p => m.y < p.bas), portee = m.y < s.st[0].haut ? 0 : k < 0 ? s.st.length - 1 : undefined; out.push({ t: +((me.T + (e ? e.T : 0)) / N).toFixed(5), v, ...(portee === undefined || s.st.length < 2 ? {} : { portee }) });
+    }
+  });
+  return out.sort((a, b) => a.t - b.t).filter((d, i, L) => !L.slice(0, i).some(o => o.t === d.t && o.v === d.v && o.portee === d.portee));
 }
 // Doigtés imprimés : un chiffre de 1 à 5 (ou une pile) juste au-dessus ou au-dessous d'une note, qui n'est pas un n-olet
 function lireDoigts(notes, sys) {

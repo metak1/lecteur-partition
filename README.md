@@ -43,6 +43,14 @@ Le dossier `site/` est entièrement statique : il peut être déposé tel quel c
 - `site/js/revision.js` : une question ratée revient après 1, 3, 7 et 14 jours.
 - `python tests/reprises.py` compare l'ordre de jeu à celui de LilyPond ; `python tests/test_piano.py mobile|bureau 1|2` teste le reste avec un piano simulé.
 
+## Travailler un morceau
+- **Corriger une note** : en pause, toucher la note puis « Note » (demi-ton, durée, retirer, revenir à la note lue). **Annoter** : crayon, surligneur, texte, gomme (`annoter.js`).
+- **Mon piano** : « Sans tempo » (la partition attend), « En mesure » (résultat sur les notes, le rythme et les nuances, `mesure.js`), « Mes passages difficiles » (main droite, main gauche, les deux, puis 60, 80 et 100 % du tempo).
+- Tolérance rythmique : 90 ms, après avoir retiré l'avance ou le retard moyen, affiché à part. Les nuances sont lues dans le PDF : une partition importée avant cet ajout doit être réimportée.
+- **Oreille** (`oreille.js`) et **Progrès** (`progres.js`, temps compté par `suivi.js`) sont dans la page Apprendre.
+- **Sauvegarde** (`donnees.js`) : Mes partitions > Sauvegarder crée un fichier, Restaurer le fusionne sur un autre appareil. Le délai du piano n'est pas repris, il dépend de l'appareil.
+- Tests : `node tests/mesure.mjs` et `python tests/test_nouveautes.py [notes|annot|mesure|sauvegarde|oreille]`.
+
 ## Tests
 `node tests/evaluer.mjs` compare l'extraction aux notes connues ; `python tests/test_app.py mobile` et `bureau` pilotent l’app, `python tests/test_ui.py` vérifie les autres tailles d’écran (Playwright, Edge).
 `tests/generer.py` recrée les PDF de test.

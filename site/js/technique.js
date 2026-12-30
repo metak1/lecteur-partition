@@ -1,5 +1,5 @@
 // Section « Technique » : gammes, accords, arpèges… avec métronome, pas à pas, piano branché et progression
-import { FAMILLES, EXOS, exo, regler, tonsDe, estMineur } from './technique/exos.js'; import { ecrire, nomTon, armure, tonique, accord, noire, TONS, NOMSACC, ACCORDS } from './technique/theorie.js'; import { METHODES } from './technique/methodes.js'; import { dessiner, nomDe } from './gravure.js'; import { Moteur } from './audio.js'; import { piano } from './clavier.js'; import * as midi from './midi.js'; import { jour } from './revision.js';
+import { FAMILLES, EXOS, exo, regler, tonsDe, estMineur } from './technique/exos.js'; import { ecrire, nomTon, armure, tonique, accord, noire, TONS, NOMSACC, ACCORDS } from './technique/theorie.js'; import { METHODES } from './technique/methodes.js'; import { dessiner, nomDe } from './gravure.js'; import { Moteur } from './audio.js'; import { piano } from './clavier.js'; import * as midi from './midi.js'; import { jour } from './revision-jour.js'; import { onglets } from './onglets.js'; import * as suivi from './suivi.js';
 const $ = s => document.querySelector(s), page = $('#page'), CLE = 'technique'; let S = {}; try { S = JSON.parse(localStorage.getItem(CLE)) ?? {}; } catch { /* */ } S = { f: {}, opt: {}, temps: {}, eclair: {}, niv: 1, duree: 20, ...S }; // f : fiches par exercice, ton et réglages
 const garder = () => { try { localStorage.setItem(CLE, JSON.stringify(S)); } catch { /* */ } };
 const el = (n, a = {}, ...c) => { const e = document.createElement(n); for (const k in a) k in e ? e[k] = a[k] : e.setAttribute(k, a[k]); e.append(...c); return e; }, html = h => h.replace(/>[^<]+/g, s => s.replace(/ ([;:!?»%])/g, '\u00a0$1').replace(/« /g, '«\u00a0'));
@@ -10,7 +10,7 @@ const NIVEAUX = ['Débutant', 'Intermédiaire', 'Avancé'], DUREES = [10, 20, 30
 // ---------- Progression ----------
 const cleOpt = (x, o) => x.reglages.map(r => o[r.k]).join(','), cle = (x, o) => `${x.id}|${o.ton}|${cleOpt(x, o)}`, options = x => regler(x, S.opt[x.id]);
 const fiches = x => Object.entries(S.f).filter(([k]) => k.startsWith(x.id + '|')), tonsFaits = x => new Set(fiches(x).filter(([, f]) => f.t).map(([k]) => k.split('|')[1])).size, dernier = x => Math.max(0, ...fiches(x).map(([, f]) => f.j ?? 0));
-const noterTemps = s => { const j = jour(); S.temps[j] = (S.temps[j] ?? 0) + s; for (const k of Object.keys(S.temps)) if (k < j - 60) delete S.temps[k]; };
+const noterTemps = s => { suivi.ajouter('technique', s); const j = jour(); S.temps[j] = (S.temps[j] ?? 0) + s; for (const k of Object.keys(S.temps)) if (k < j - 60) delete S.temps[k]; };
 const segments = (nom, L, v, k) => `<div class="segments" role="group" aria-label="${nom}">${L.map(([a, t]) => `<button data-k="${k}" data-v="${a}" aria-pressed="${a === v}">${t}</button>`).join('')}</div>`;
 
 // ---------- Séance du jour ----------
@@ -27,7 +27,7 @@ const titreEtape = e => e.id === 'eclair' ? 'Accords éclair' : exo(e.id).titre,
 // ---------- Accueil ----------
 function accueil() {
   $('#ou').textContent = 'Technique'; document.title = 'Technique au piano'; const s = seance(), j = jour(), sem = Array.from({ length: 7 }, (_, i) => Math.round((S.temps[j - 6 + i] ?? 0) / 60)), tot = sem.reduce((a, b) => a + b, 0), max = Math.max(10, ...sem), fini = s.faits.length >= s.L.length, nomsJ = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString('fr-FR', { weekday: 'narrow' }));
-  page.innerHTML = html(`<div class="accueil"><nav class="onglets" aria-label="Sections"><a href="apprendre.html">Lecture</a><a href="technique.html" aria-current="page">Technique</a></nav><h1>Technique au piano</h1><p class="chapeau">Gammes, accords, arpèges et exercices de doigts, dans toutes les tonalités, avec les doigtés et un métronome qui suit tes progrès.</p>
+  page.innerHTML = html(`<div class="accueil">${onglets('technique')}<h1>Technique au piano</h1><p class="chapeau">Gammes, accords, arpèges et exercices de doigts, dans toutes les tonalités, avec les doigtés et un métronome qui suit tes progrès.</p>
     <section class="jour"><h2>Séance du jour</h2><div class="choix-seance">${segments('Niveau', NIVEAUX.map((t, i) => [i + 1, t]), S.niv, 'niv')}${segments('Durée', DUREES.map(d => [d, d + ' min']), S.duree, 'duree')}</div>
     <ol class="etapes">${s.L.map((e, k) => `<li class="${s.faits.includes(k) ? 'faite' : ''}"><a href="#seance/${k}"><span class="t"><strong>${titreEtape(e)}</strong></span><span>${tonEtape(e)}</span><span class="etat">${s.faits.includes(k) ? 'Fait' : e.min + ' min'}</span></a></li>`).join('')}</ol>
     <p class="actions">${fini ? '<b>Séance terminée. À demain !</b>' : `<a class="bouton plein" href="#seance/${s.L.findIndex((_, k) => !s.faits.includes(k))}">${s.faits.length ? 'Continuer' : 'Commencer'} la séance</a>`}</p></section>
