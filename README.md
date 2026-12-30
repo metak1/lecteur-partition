@@ -1,0 +1,51 @@
+# Lecteur de partition de piano
+
+App web : importe un PDF de partition vectoriel, l'analyse **dans le navigateur** et le joue. Aucun fichier n'est envoyé.
+
+## Lancer en local
+```
+python lancer.py
+```
+puis http://localhost:8000. Depuis un téléphone sur le même Wi-Fi : `python lancer.py --reseau`.
+Piano branché à un iPad : Safari ne gère pas le MIDI, il faut ouvrir l'adresse dans l'app gratuite Web MIDI Browser (non testé sur un vrai iPad) ; les étapes s'affichent dans l'appli avec l'icône de piano.
+Le dossier `site/` est entièrement statique : il peut être déposé tel quel chez n'importe quel hébergeur.
+
+## Mettre en ligne
+1. `python outils/publier.py` (à refaire avant **chaque** mise en ligne, sinon les appareils gardent l'ancienne version).
+2. Cloudflare > Workers & Pages > Create application > Pages > Upload assets : donner un nom, déposer le dossier `site`. Pour une mise à jour : même projet, nouveau déploiement.
+- En https, `site/sw.js` garde toute l'appli sur l'appareil (35 Mo) ; une mise à jour ne retélécharge que les fichiers modifiés et prend effet à l'ouverture suivante. En local, rien n'est gardé. Test : `python tests/test_horsligne.py`.
+- `python outils/icones.py` refait les icônes. Les pages demandent aux moteurs de recherche de ne pas les référencer (`noindex`).
+
+## Organisation
+- `site/js/primitives.js` lit les glyphes et les traits du PDF (MuPDF), `extraire.js` en déduit hauteurs, durées, mesures et images, `rythme.js` place les voix dans le temps.
+- `site/js/audio.js` moteur sonore, `vue.js` partition et clavier, `app.js` commandes, `bibliotheque.js` partitions importées (IndexedDB).
+- `site/partition.json` et `site/img/` : partition d'accueil. Pour la remplacer : `node outils/convertir.mjs ma-partition.pdf`.
+
+## Doigtés conseillés
+- `site/js/doigtes.js` calcule les doigts de chaque main (écarts, passages du pouce, touches noires, notes tenues), suit les doigtés des manuels pour les gammes et arpèges, et respecte les doigtés imprimés que `extraire.js` lit dans le PDF. Le calcul se fait à l'ouverture : une partition déjà importée en profite aussi, seuls ses doigtés imprimés demandent une réimportation.
+- Dans le lecteur, en pause : toucher une note ouvre le choix du doigt (touches 1 à 5, Suppr pour revenir au conseil). Les corrections, en brun, restent dans le navigateur (`localStorage`, une entrée par partition) et le reste se recalcule autour. Réimporter le PDF crée une nouvelle partition, sans elles. Test : `python tests/test_correction.py`.
+- `node tests/doigtes.mjs` le compare aux manuels et aux doigtés imprimés des PDF de test ; `python tests/test_doigtes.py` teste l'affichage.
+
+## Module « Apprendre »
+- `site/apprendre.html` : 20 leçons en 3 niveaux (cours, exercices, 3 morceaux, bilan de niveau). Textes dans `site/js/cours/niveau1.js` à `niveau3.js`, questions dans `site/js/exercices.js`, dessin des portées dans `site/js/gravure.js`, figures LilyPond dans `site/figures/` (`python outils/figures.py`), morceaux dans `outils/morceaux.py`.
+- `python outils/cours.py` refait les PDF (`site/cours/`) et les morceaux (`site/morceaux/`) après une modification des leçons.
+- `python tests/test_apprendre.py mobile|bureau 1|2|3|4` le teste.
+
+## Section « Technique »
+- `site/technique.html` : 29 exercices (doigts, gammes, accords, arpèges, octaves, indépendance) dans toutes les tonalités, accords éclair, séance du jour, 12 façons de travailler. Écran dans `site/js/technique.js`, exercices dans `site/js/technique/exos.js`, tonalités et doigtés dans `theorie.js`, textes de méthode dans `methodes.js`.
+- `python outils/technique.py` refait le cahier PDF (`site/cours/technique.pdf`).
+- `node tests/technique.mjs` vérifie notes, mesures et doigtés de toutes les variantes ; `python tests/test_technique.py mobile|bureau 1|2` teste l'écran avec un piano simulé.
+
+## Reprises, piano MIDI, révision
+- `site/js/parcours.js` : ordre de jeu (reprises, fins numérotées, D.C., D.S., Fine, Coda) à partir des signes lus par `extraire.js`. Une partition importée avant cet ajout doit être réimportée.
+- Délai du piano (Bluetooth) : mesuré dans la fenêtre du piano (leçons et Technique), retiré de l'heure de chaque note dans `midi.js`. Test : `python tests/test_delai.py`.
+- `site/js/midi.js` : piano branché (Web MIDI : Chrome ou Edge, sur localhost ou en https), utilisé par le lecteur et les exercices.
+- `site/js/revision.js` : une question ratée revient après 1, 3, 7 et 14 jours.
+- `python tests/reprises.py` compare l'ordre de jeu à celui de LilyPond ; `python tests/test_piano.py mobile|bureau 1|2` teste le reste avec un piano simulé.
+
+## Tests
+`node tests/evaluer.mjs` compare l'extraction aux notes connues ; `python tests/test_app.py mobile` et `bureau` pilotent l’app, `python tests/test_ui.py` vérifie les autres tailles d’écran (Playwright, Edge).
+`tests/generer.py` recrée les PDF de test.
+
+## Licences
+Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0, convertis en mp3 mono. MuPDF : AGPL 3.0 (à respecter si le site est publié). Bravura (portées du cours et tests) : OFL. Morceaux des leçons : domaine public.

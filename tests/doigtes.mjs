@@ -1,0 +1,17 @@
+// Doigtés : ceux des manuels, ceux imprimés dans les PDF, et les règles de base.  node tests/doigtes.mjs
+import fs from 'node:fs'; import * as mupdf from '../site/vendor/mupdf/mupdf.js'; import { extraire } from '../site/js/extraire.js'; import { doigter, doigterPartition } from '../site/js/doigtes.js'; import { EXOS, regler, tonsDe } from '../site/js/technique/exos.js';
+let ko = 0; const ok = (n, c, d = '') => { ko += !c; console.log(c ? 'OK   ' : 'ECHEC', n, d); };
+// Exercices de la section Technique : on compare au doigté enseigné
+for (const [id, min] of [['majeures', .99], ['mineures', 1], ['arpeges', 1], ['cinq', 1], ['chromatique', .97], ['renversements', 1], ['cadence', 1], ['alberti', .95], ['brises', .9]]) {
+  const x = EXOS.find(e => e.id === id); let a = 0, b = 0; for (const oct of [1, 2]) for (const mode of ['maj', 'min']) { const o0 = { oct, mode, forme: 'harm', mains: '2', v: 2, ryt: 'egal' }; for (const ton of tonsDe(x, regler(x, o0))) { const q = x.gen(regler(x, { ...o0, ton })); for (const h of ['d', 'g']) if (q[h]?.every(e => e.n.every(n => n.f))) { const N = q[h].flatMap(e => e.n.map(n => ({ t: e.t, d: e.d, m: n.m, s: n.dia, f: n.f }))); doigter(N, h).forEach((f, i) => { b++; a += f === N[i].f; }); } } } ok(`${id} comme dans les manuels`, a / b >= min, `${a} / ${b}`);
+}
+// PDF de test
+const D = new URL('./pdf/', import.meta.url), seul = process.argv[2];
+for (const f of fs.readdirSync(D).filter(f => f.endsWith('.pdf') && f !== 'scan.pdf' && (!seul || f.includes(seul)))) {
+  const p = (await extraire(mupdf, fs.readFileSync(new URL(f, D)), f, () => {}, { images: false })).partition, J = p.notes.filter(n => !n.liee); const imp = J.filter(n => n.imprime), src = new URL(`./sources/${f.split('-')[0]}.musicxml`, import.meta.url), att = fs.existsSync(src) ? (fs.readFileSync(src, 'utf8').match(/<fingering[^>]*>(\d)/g) ?? []).map(x => +x.at(-1)) : [];
+  const suite = L => [...L].sort((a, b) => a - b).join(''), M = suite(att), I = suite(imp.map(n => n.imprime)); ok(`${f} : doigtés imprimés`, imp.length <= att.length && imp.length >= att.length * .85 && (M === I || imp.length < att.length), `${imp.length} lus sur ${att.length}`);
+  const libre = J.map(n => ({ ...n, imprime: undefined })), t0 = performance.now(); doigterPartition(libre); const ms = performance.now() - t0, meme = libre.filter((n, i) => J[i].imprime && J[i].imprime === n.doigt).length; doigterPartition(J); let croise = 0, dbl = 0; const G = new Map(); for (const n of J) if (n.doigt) { const k = n.portee + '|' + n.debut + '|' + !!n.ornement; (G.get(k) ?? G.set(k, []).get(k)).push(n); }
+  for (const L of G.values()) { const U = [...new Map(L.map(n => [n.midi, n])).values()].sort((a, b) => a.midi - b.midi); for (let i = 1; i < U.length; i++) { if (U[i].doigt === U[i - 1].doigt) dbl++; else if ((U[i].doigt > U[i - 1].doigt) === !!U[i].portee) croise++; } }
+  const sans = J.filter(n => !n.doigt).length; ok(`${f} : accords jouables`, !dbl && !croise, `${dbl} ${croise}`); ok(`${f} : imprimés respectés`, imp.every(n => n.doigt === n.imprime), imp.filter(n => n.doigt !== n.imprime).map(n => `m${n.mesure} ${n.midi} ${n.imprime}/${n.doigt}`).join(', ')); ok(`${f} : presque toutes les notes`, sans < J.length * .05, `${sans} sans doigté sur ${J.length}, ${Math.round(ms)} ms${imp.length ? `, ${meme} / ${imp.length} identiques sans les lire` : ''}`);
+}
+console.log('ÉCHECS :', ko); process.exit(ko ? 1 : 0);

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f1f3f4" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#14181b" media="(prefers-color-scheme: dark)">
+<title>Lecteur de partition</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icones/180.png"><meta name="apple-mobile-web-app-title" content="Partitions">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23233'/%3E%3Cellipse cx='6' cy='11' rx='3' ry='2.2' fill='%23fff'/%3E%3Crect x='8' y='3' width='1.2' height='8' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="ouvrir" class="morceau" title="Mes partitions"><span class="textes"><strong id="titre">Chargement…</strong><span id="auteur"></span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+  <a id="apprendre" class="bouton" href="apprendre.html" aria-label="Apprendre à lire" title="Apprendre à lire une partition"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.500 4 5v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-.5-6 0-8 1.500zM12 6.500v13"/></svg><span>Apprendre</span></a>
+  <button id="controle" title="Contrôle : rapport de lecture du PDF" aria-label="Contrôle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 13.5l2.2 2.2 4-4.2"/></svg><span>Contrôle</span><b id="nb" hidden></b></button>
+  <div class="duo" role="group" aria-label="Vue"><button id="v-defile" aria-pressed="true">Défilé</button><button id="v-page" aria-pressed="false">Page</button></div>
+  <button id="importer" class="plein" aria-label="Importer un PDF" title="Importer un PDF"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Importer un PDF</span></button>
+</header>
+<main id="zone" tabindex="-1" aria-label="Partition"></main>
+<div id="doigter" role="group" aria-label="Doigt de la note choisie" hidden><span>Doigt <b id="doigter-note"></b></span><div class="duo"><button data-f="1">1</button><button data-f="2">2</button><button data-f="3">3</button><button data-f="4">4</button><button data-f="5">5</button></div><button id="doigter-auto" title="Revenir au doigté conseillé (Suppr)">Conseil</button><button id="doigter-fermer" aria-label="Fermer" title="Fermer (Échap)">✕</button></div>
+<section id="commandes" aria-label="Commandes">
+  <div class="rang">
+    <button id="debut" class="icone" aria-label="Retour au début" title="Retour au début"><svg viewBox="0 0 24 24"><path d="M6 5h2.4v14H6zM19 5v14L9.5 12z"/></svg></button>
+    <button id="lecture" class="icone plein" aria-label="Lecture" title="Lecture (espace)"><svg viewBox="0 0 24 24"><path class="l" d="M7 4.5v15L19.5 12z"/><path class="p" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg></button>
+    <div class="temps">
+      <div class="rail"><i id="plage" hidden></i><input id="barre" type="range" min="0" max="1" step="any" value="0" aria-label="Position"></div>
+      <div class="legende"><span id="mesure"></span><output id="info" aria-live="off"></output></div>
+    </div>
+    <button id="reprises" class="outil" aria-pressed="true" aria-label="Reprises" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v16M15.500 4v16"/><path class="pt" d="M10 9.500v.01M10 14.500v.01"/></svg><span>Reprises</span></button>
+    <button id="piano" class="outil" aria-pressed="false" aria-label="Mon piano" title="Jouer sur mon piano : la partition attend la bonne note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 5.500h17v13h-17zM9.200 18.500V13M14.800 18.500V13"/><path class="t" d="M9.200 5.500V13M14.800 5.500V13"/></svg><span>Mon piano</span></button>
+  </div>
+  <div class="rang reglages">
+    <div class="tempo"><label><span>Tempo <small id="bpm"></small></span><input id="tempo" type="range" min="25" max="150" step="1" value="100" aria-label="Tempo en pourcentage"></label><button id="valtempo" title="Revenir à 100 %">100 %</button></div>
+    <div class="duo" role="group" aria-label="Portées, noms et doigtés"><button id="haut" class="c0" aria-pressed="true" title="Portée du haut">Haut</button><button id="bas" class="c1" aria-pressed="true" title="Portée du bas">Bas</button><button id="noms" aria-pressed="true" title="Noms des notes">Noms</button><button id="doigts" aria-pressed="true" title="Doigtés conseillés (touche une note pour changer son doigt)">Doigts</button></div>
+    <div class="boucle"><button id="boucle" aria-pressed="false">Boucle</button><input id="de" type="number" inputmode="numeric" aria-label="De la mesure"><span>à</span><input id="a" type="number" inputmode="numeric" aria-label="À la mesure"></div>
+    <label class="sil"><span>Silence avant</span><select id="silence"><option value="0">aucun</option><option value="1">1 mesure</option><option value="2">2 mesures</option><option value="4">4 mesures</option></select></label>
+  </div>
+</section>
+<div id="clavier" aria-label="Clavier de 88 touches"></div>
+
+<input id="fichier" type="file" accept="application/pdf,.pdf" hidden>
+<dialog id="biblio"><h2>Mes partitions</h2><ul id="liste"></ul><p class="note">Les partitions importées restent dans ce navigateur. Aucun fichier n’est envoyé.</p>
+  <p id="horsligne" class="note" role="status" hidden></p>
+  <footer><button id="importer2" class="plein">Importer un PDF</button><button id="controle2">Rapport de lecture</button><button id="exporter">Exporter partition.json</button><button data-fermer>Fermer</button></footer>
+  <p class="note">Piano : Salamander Grand Piano, Alexander Holm, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a> (converti en mp3 mono). Lecture des PDF : <a href="https://mupdf.com" target="_blank" rel="noopener">MuPDF</a>, <a href="vendor/mupdf/LICENSE" target="_blank" rel="noopener">AGPL 3.0</a> (<a href="https://github.com/ArtifexSoftware/mupdf.js" target="_blank" rel="noopener">code source</a>). Le code de cette appli est sous la même licence : ce sont les fichiers de ce site, lisibles tels quels.</p></dialog>
+<dialog id="import"><h2>Import du PDF</h2><p id="etape" role="status"></p><progress id="avance" max="1" value="0"></progress><footer><button id="annuler">Annuler</button></footer></dialog>
+<dialog id="rapport"><h2>Lecture du PDF</h2><p id="resume"></p><div id="contenu"></div><footer><button data-fermer class="plein">Fermer</button></footer></dialog>
+<div id="depot" hidden><p>Dépose ton PDF pour l’importer</p></div>
+<script type="module" src="js/app.js"></script>
+<script type="module" src="js/horsligne.js"></script>
+</body>
+</html>

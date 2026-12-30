@@ -1,0 +1,5 @@
+{
+  "name": "Lecteur de partition", "short_name": "Partitions", "lang": "fr", "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
+  "description": "Lire, écouter et travailler ses partitions de piano.", "background_color": "#f1f3f4", "theme_color": "#171b1e",
+  "icons": [{ "src": "icones/192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icones/512.png", "sizes": "512x512", "type": "image/png" }, { "src": "icones/512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }]
+}
