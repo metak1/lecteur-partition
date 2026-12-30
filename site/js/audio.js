@@ -1,13 +1,13 @@
 // Moteur audio : échantillons de piano, programmation à l'avance sur l'horloge audio.
 const NOMS = { 0: 'C', 3: 'Ds', 6: 'Fs', 9: 'A' };
-const fichier = m => `son/${NOMS[m % 12]}${Math.floor(m / 12) - 1}.mp3`;
+const fichier = (m, c) => `son/${NOMS[m % 12]}${Math.floor(m / 12) - 1}-${c + 1}.mp3`, CENTRES = [.34, .6, .88], VOLUME = .44; // trois forces de frappe : douce, moyenne, forte
 const EPS = 1e-6;
 
 export class Moteur {
   constructor() {
-    this.ctx = null; this.sons = new Map(); this.actives = new Set(); this.segs = []; this.joue = false;
+    this.ctx = null; this.couches = [new Map(), new Map(), new Map()]; this.sons = this.couches[1]; this.actives = new Set(); this.segs = []; this.joue = false;
     this.pct = 1; this.coupe = [false, false]; this.boucle = null; this.notes = []; this.tempos = [{ debut: 0, noire: 100 }]; this.fin = 0;
-    this.octets = new Map(); for (let m = 21; m <= 108; m += 3) { const p = fetch(fichier(m)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }); p.catch(() => {}); this.octets.set(m, p); }
+    this.octets = new Map(); for (let m = 21; m <= 108; m += 3) { const p = fetch(fichier(m, 1)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }); p.catch(() => {}); this.octets.set(m, p); }
   }
   charger(p) { this.stop(); this.notes = p.jouables; this.tempos = p.tempos; this.fin = p.dureeTotale; this.ordre = null; this.is = 0; }
 
@@ -16,31 +16,39 @@ export class Moteur {
     if (!this.ctx) {
       const C = window.AudioContext || window.webkitAudioContext; this.ctx = new C({ latencyHint: 'interactive' });
       const c = this.ctx; this.maitre = c.createGain(); this.maitre.gain.value = .75;
-      const comp = c.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 6; comp.attack.value = .004;
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -12; comp.knee.value = 12; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .3;
       this.sonde = c.createAnalyser(); this.sonde.fftSize = 2048;
-      this.maitre.connect(comp); comp.connect(this.sonde); this.sonde.connect(c.destination);
+      this.maitre.connect(comp); const salle = c.createConvolver(), eau = c.createGain(); salle.buffer = echo(c); eau.gain.value = .16; this.maitre.connect(salle); salle.connect(eau); eau.connect(comp); this.tic = c.createGain(); this.tic.connect(comp); comp.connect(this.sonde); this.sonde.connect(c.destination);
       this.bus = [0, 1].map(i => { const g = c.createGain(); g.gain.value = this.coupe[i] ? 0 : 1; g.connect(this.maitre); return g; });
       this.libre = c.createGain(); this.libre.connect(this.maitre);
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* */ }
       this.muet = document.createElement('audio'); this.muet.loop = true; this.muet.setAttribute('playsinline', ''); this.muet.src = pisteMuette();
       this.pret = Promise.all([...this.octets].map(async ([m, p]) => {
-        const b = await decoder(c, await p.catch(() => fetch(fichier(m)).then(r => r.arrayBuffer()))), d = b.getChannelData(0); let i = 0; const lim = Math.min(d.length, b.sampleRate * .12); while (i < lim && Math.abs(d[i]) < .004) i++;
-        this.sons.set(m, { b, dec: i < lim ? Math.max(0, i / b.sampleRate - .003) : 0 });
-      })).then(() => { this.octets.clear(); });
+        this.sons.set(m, await preparer(c, await p.catch(() => prendre(fichier(m, 1)))));
+      })).then(() => { this.octets.clear(); this.complet = this.completer(); });
     }
     if (this.ctx.state !== 'running') this.ctx.resume();
     if (this.muet.paused) this.muet.play().catch(() => {});
     return this.pret;
   }
+  // Les sons doux et forts arrivent ensuite, sans retarder la première lecture ; en leur absence, le son moyen les remplace
+  async completer() {
+    const c = this.ctx, L = [0, 2].flatMap(k => [...this.sons.keys()].map(m => [k, m])).sort((a, b) => Math.abs(a[1] - 62) - Math.abs(b[1] - 62)); prendre('son/relache.mp3').then(o => decoder(c, o)).then(b => { this.relache = b; }).catch(() => {});
+    await Promise.all([0, 1].map(async () => { for (let x; (x = L.shift());) try { this.couches[x[0]].set(x[1], await preparer(c, await prendre(fichier(x[1], x[0])))); } catch { /* le son moyen suffit */ } }));
+  }
   couper(i, v) { this.coupe[i] = v; if (this.ctx) this.bus[i].gain.setTargetAtTime(v ? 0 : 1, this.ctx.currentTime, .015); }
 
-  voix(midi, t, sortie, vol = .8) {
-    const base = Math.min(108, Math.max(21, 21 + Math.round((midi - 21) / 3) * 3)), s = this.sons.get(base); if (!s) return null;
-    const src = this.ctx.createBufferSource(), g = this.ctx.createGain(); src.buffer = s.b; src.playbackRate.value = 2 ** ((midi - base) / 12);
-    g.gain.value = vol; src.connect(g); g.connect(sortie); src.start(t, s.dec);
-    const v = { src, g, midi, t }; src.onended = () => { this.actives.delete(v); g.disconnect(); }; return v;
+  // force de 0 à 1 : elle choisit l'enregistrement (doux, moyen, fort), puis règle le volume et l'éclat
+  voix(midi, t, sortie, force = .62) {
+    force = Math.min(1, Math.max(.05, force)); const base = Math.min(108, Math.max(21, 21 + Math.round((midi - 21) / 3) * 3)), k = force < .46 ? 0 : force < .75 ? 1 : 2, c = this.couches[k].has(base) ? k : 1, s = this.couches[c].get(base); if (!s) return null;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain(), e = this.ctx.createBiquadFilter(); src.buffer = s.b; src.playbackRate.value = 2 ** ((midi - base) / 12);
+    e.type = 'highshelf'; e.frequency.value = 2200; e.gain.value = Math.min(6, Math.max(-14, (force - CENTRES[c]) * 26)); g.gain.value = VOLUME * (force / .62) ** 1.4; src.connect(e); e.connect(g); g.connect(sortie); src.start(t, s.dec);
+    const v = { src, g, midi, t, force, sortie }; src.onended = () => { this.actives.delete(v); g.disconnect(); }; return v;
   }
-  lacher(v, t, vite) { v.g.gain.setTargetAtTime(0, Math.max(t, v.t), vite ? .02 : .09); v.src.stop(Math.max(t, v.t) + (vite ? .15 : .8)); v.fini = true; }
+  lacher(v, t, vite) { // les étouffoirs arrêtent l'aigu plus vite que le grave ; les notes les plus hautes n'en ont pas
+    const q = Math.max(t, v.t), libre = v.midi >= 90, tau = vite ? .02 : libre ? .5 : .13 - .07 * (v.midi - 21) / 69; v.g.gain.setTargetAtTime(0, q, tau); v.src.stop(q + tau * 8); v.fini = true;
+    if (vite || libre || !this.relache || v.muette) return; const c = this.ctx, src = c.createBufferSource(), g = c.createGain(); src.buffer = this.relache; g.gain.value = .018 + .02 * v.force; src.connect(g); g.connect(v.sortie); src.start(q, Math.round((v.midi - 21) / 3) * .5 + .02, .45); v.bruit = src; src.onended = () => g.disconnect();
+  }
   taire() { const t = this.ctx.currentTime; for (const v of this.apercu ?? []) { v.g.gain.cancelScheduledValues(t); v.g.gain.setTargetAtTime(0, t, .02); } this.apercu = []; }
   async essai(midis) { // écoute d'une note en pause
     await this.reveiller(); const t = this.ctx.currentTime + .01;
@@ -48,11 +56,11 @@ export class Moteur {
     this.apercu = midis.map(m => this.voix(m, t, this.libre)).filter(Boolean); for (const v of this.apercu) this.lacher(v, t + 1.4);
   }
 
-  enfoncer(m, force = .8) { if (!this.ctx) return; this.relacher(m, true); const v = this.voix(m, this.ctx.currentTime, this.libre, .3 + .6 * force); if (v) (this.tenues ??= new Map()).set(m, v); }
+  enfoncer(m, force = .62) { if (!this.ctx) return; this.relacher(m, true); const v = this.voix(m, this.ctx.currentTime, this.libre, force); if (v) (this.tenues ??= new Map()).set(m, v); }
   relacher(m, vite) { const v = this.tenues?.get(m); if (v) { this.tenues.delete(m); this.lacher(v, this.ctx.currentTime, vite); } }
 
   // Métronome : this.metro = { mes: temps par mesure, temps?: [{ t, fort }] pour une vraie partition }, calé sur la même horloge que les notes
-  clic(t, fort) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = fort ? 1600 : 1100; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(fort ? .5 : .28, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .05); o.connect(g); g.connect(this.libre); o.start(t); o.stop(t + .06); (this.clics ??= new Set()).add(o); o.onended = () => this.clics.delete(o); this.journalClics?.push(t); }
+  clic(t, fort) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = fort ? 1600 : 1100; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(fort ? .5 : .28, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .05); o.connect(g); g.connect(this.tic); o.start(t); o.stop(t + .06); (this.clics ??= new Set()).add(o); o.onended = () => this.clics.delete(o); this.journalClics?.push(t); }
 
   // ---- Ordre de jeu : segments {a, z} quand la partition a des reprises ----
   segmentDe(b, pref = 0) { const O = this.ordre, dans = s => s && b >= s.a - EPS && b < s.z - EPS; if (!O) return 0; if (dans(O[pref])) return pref; const i = O.findIndex(dans); return i >= 0 ? i : O.findIndex(s => s.a > b); }
@@ -66,7 +74,7 @@ export class Moteur {
     this.minuterie = setInterval(() => this.avancer(), 25); this.avancer(); return true;
   }
   deplacer(b, is = this.is) { if (!this.joue) return; this.vider(); this.B = b; this.is = this.segmentDe(b, is); this.T = this.ctx.currentTime + .04; this.sil = null; this.segs = []; this.avancer(); }
-  vider() { const t = this.ctx.currentTime; for (const o of this.clics ?? []) try { o.stop(); } catch { /* */ } for (const v of this.actives) { if (v.t > t) { try { v.src.stop(); } catch { /* */ } v.g.gain.value = 0; } else this.lacher(v, t, true); } this.actives.clear(); }
+  vider() { const t = this.ctx.currentTime; for (const o of this.clics ?? []) try { o.stop(); } catch { /* */ } for (const v of this.actives) { if (v.t > t) { try { v.src.stop(); } catch { /* */ } v.g.gain.value = 0; } else this.lacher(v, t, true); try { v.bruit?.stop(); } catch { /* */ } } this.actives.clear(); }
   stop() { this.jeton = (this.jeton ?? 0) + 1; clearInterval(this.minuterie); if (this.joue) this.vider(); this.joue = false; this.sil = null; }
   avancer() {
     const c = this.ctx, horizon = c.currentTime + (document.hidden ? 1.6 : .18);
@@ -93,7 +101,7 @@ export class Moteur {
       for (let i = this.rang(a - EPS); i < this.notes.length && this.notes[i].debut < z - EPS; i++) {
         const n = this.notes[i], quand = this.T + (n.debut - a) / v;
         for (const x of this.actives) if (!x.fini && x.midi === n.midi && x.portee === n.portee) this.lacher(x, quand, true);
-        const x = this.voix(n.midi, quand, this.bus[n.portee], n.ornement ? .55 : .8); if (!x) continue;
+        const x = this.voix(n.midi, quand, this.bus[n.portee], n.force ?? (n.ornement ? .5 : .62)); if (!x) continue;
         x.fin = n.debut + n.duree; x.portee = n.portee; this.actives.add(x); this.journal?.push({ quand, midi: n.midi, debut: n.debut });
         if (x.fin < z - EPS) this.lacher(x, quand + n.duree / v);
       }
@@ -110,6 +118,15 @@ export class Moteur {
     return { b: s.b + Math.max(0, t - s.t) * s.v, o: s.o, tour: s.k, compte: s.compte, avant: s.reste === undefined ? undefined : s.reste - Math.max(0, t - s.t) * s.vs, fini: s.fini && t >= s.t };
   }
   niveau() { if (!this.sonde) return 0; const d = new Float32Array(this.sonde.fftSize); this.sonde.getFloatTimeDomainData(d); return Math.sqrt(d.reduce((a, x) => a + x * x, 0) / d.length); }
+}
+const prendre = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
+// Début réel du son : les navigateurs n'ajoutent pas tous le même blanc au décodage
+async function preparer(c, o) { const b = await decoder(c, o), d = b.getChannelData(0), lim = Math.min(d.length, b.sampleRate * .15); let pic = 0, i = 0; for (let k = 0; k < lim; k++) pic = Math.max(pic, Math.abs(d[k])); while (i < lim && Math.abs(d[i]) < pic * .05) i++; return { b, dec: Math.max(0, i / b.sampleRate - .003) }; }
+// Résonance d'une petite salle : bruit stéréo qui s'éteint en 1,3 s et s'assombrit
+function echo(c) {
+  const n = Math.round(c.sampleRate * 1.3), b = c.createBuffer(2, n, c.sampleRate); let g = 7; const alea = () => ((g = g * 16807 % 2147483647) / 1073741823.5) - 1;
+  for (const k of [0, 1]) { const d = b.getChannelData(k), pre = Math.round(c.sampleRate * .012); let y = 0; for (let i = pre; i < n; i++) { const t = (i - pre) / (n - pre), a = .5 * (1 - t) + .05; y += a * (alea() - y); d[i] = y * Math.exp(-5.5 * t) * Math.min(1, (i - pre) / 400); } }
+  return b;
 }
 const decoder = (c, o) => new Promise((ok, non) => { const p = c.decodeAudioData(o, ok, non); p?.catch?.(non); });
 function pisteMuette() { // WAV silencieux d'une demi-seconde

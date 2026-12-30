@@ -103,7 +103,7 @@ function seance(n, x) {
 // Joue une suite de sons : [{ m, t, d, v }]
 async function ecouter(L) {
   let vif = true; const V = []; arretSon = () => { vif = false; for (const v of V) try { v.src.stop(); } catch { /* */ } arretSon = null; }; await son().reveiller(); if (!vif) return; const T = moteur.ctx.currentTime + .08; moteur.taire();
-  for (const n of L) for (const m of n.m) { const v = moteur.voix(m, T + n.t, moteur.libre, n.v ?? .7); if (v) { moteur.lacher(v, T + n.t + n.d, n.d < .15); V.push(v); } } if (window.apprendre) window.apprendre.entendu = V.length;
+  for (const n of L) for (const m of n.m) { const v = moteur.voix(m, T + n.t, moteur.libre, n.v ?? .62); if (v) { moteur.lacher(v, T + n.t + n.d, n.d < .15); V.push(v); } } if (window.apprendre) window.apprendre.entendu = V.length;
 }
 // Rythme à frapper : une mesure de décompte, puis le rythme, avec un métronome
 function rythme(d, q, r, verdict, v) {
@@ -112,7 +112,7 @@ function rythme(d, q, r, verdict, v) {
   q.insertAdjacentHTML('beforeend', `<div class="fig">${dessiner({ cle: 'rythme', haut: d.haut, mesure: d.mesure, u: 11, esp: 1.15, titre: 'Rythme à frapper' })}</div><p class="compte" aria-hidden="true">${Array.from({ length: nb }, (_, i) => `<span>${i + 1}</span>`).join('')}</p>`);
   const pad = el('button', { className: 'pad', textContent: 'Démarrer' }), ecoute = el('button', { textContent: 'Écouter d’abord' }), pts = [...q.querySelectorAll('.compte span')], ev = i => q.querySelector(`.ev[data-i="${i}"]`); r.append(pad, el('p', { className: 'actions' }, ecoute)); const aide = el('p', { className: 'note', textContent: `Le métronome compte une mesure, puis frappe ici ou avec la barre d’espace${compose ? '. Chaque battement est un grand temps de trois croches' : ''}.` }); r.append(aide);
   const horloge = e => { const c = moteur.ctx; return c.currentTime - Math.max(0, performance.now() - e.timeStamp) / 1000 - Math.min(.3, c.outputLatency || c.baseLatency || 0); };
-  const clic = (t, fort) => { const c = moteur.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = fort ? 1600 : 1100; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(fort ? .5 : .28, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .05); o.connect(g); g.connect(moteur.libre); o.start(t); o.stop(t + .06); sources.push(o); };
+  const clic = (t, fort) => { const c = moteur.ctx, o = c.createOscillator(), g = c.createGain(); o.frequency.value = fort ? 1600 : 1100; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(fort ? .5 : .28, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + .05); o.connect(g); g.connect(moteur.tic); o.start(t); o.stop(t + .06); sources.push(o); };
   const couper = () => { actif = false; cancelAnimationFrame(tic); for (const o of sources.splice(0)) try { o.stop(); } catch { /* */ } pts.forEach(p => p.classList.remove('on')); };
   async function partir(demo) {
     couper(); for (const e of E) ev(e.i)?.classList.remove('bon', 'mauvais'); frappes = []; pad.disabled = true; pad.textContent = 'Chargement…'; ecoute.disabled = true; await son().reveiller(); if (!pad.isConnected) return; pad.disabled = demo; pad.textContent = demo ? 'Écoute…' : 'Attends le décompte'; pad.classList.toggle('pret', !demo);

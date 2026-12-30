@@ -1,5 +1,5 @@
 import { Moteur } from './audio.js'; import { Vue, Clavier } from './vue.js'; import * as biblio from './bibliotheque.js'; import { segments, enTexte } from './parcours.js'; import * as midi from './midi.js'; import { doigterPartition, placerSansEncre, doigtsPossibles, corriger } from './doigtes.js';
-import { battements, pasDe, debuts, juger, noterMesure, difficiles, etapes } from './mesure.js'; import { Annotations } from './annoter.js'; import * as suivi from './suivi.js'; import * as donnees from './donnees.js';
+import { battements, pasDe, debuts, juger, noterMesure, difficiles, etapes } from './mesure.js'; import { interpreter } from './interpretation.js'; import { Annotations } from './annoter.js'; import * as suivi from './suivi.js'; import * as donnees from './donnees.js';
 const $ = s => document.querySelector(s), NOMS = ['Do', 'Do♯', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
 const CLE = 'lecteur-partition', etroit = matchMedia('(max-width: 700px)').matches;
 let sauve = {}; try { sauve = JSON.parse(localStorage.getItem(CLE)) ?? {}; } catch { /* */ }
@@ -28,7 +28,7 @@ function garderDe(quoi, v) { try { if (v && Object.keys(v).length) localStorage.
 // Notes corrigées par l'utilisateur : hauteur, durée, ou note retirée
 function notes(p) {
   for (const j of p.toutes) { const c = j.change; Object.assign(j, j.lue, c && !c.supprimee ? c : {}); j.supprimee = !!c?.supprimee; } p.jouables = p.toutes.filter(j => !j.supprimee);
-  for (const n of p.notes) { const j = n.jeu; if (!j) continue; n.midi = j.midi; n.nom = j.nom; n.octave = j.octave; n.supprimee = j.supprimee; n.modifiee = !!j.change; n.duree = !n.liee && j.change?.duree ? j.duree : n.d0; } p.long = Math.max(...p.notes.map(n => n.duree), 1);
+  for (const n of p.notes) { const j = n.jeu; if (!j) continue; n.midi = j.midi; n.nom = j.nom; n.octave = j.octave; n.supprimee = j.supprimee; n.modifiee = !!j.change; n.duree = !n.liee && j.change?.duree ? j.duree : n.d0; } p.long = Math.max(...p.notes.map(n => n.duree), 1); interpreter(p);
 }
 const LETTRES = ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'], DEMIS = [0, 2, 4, 5, 7, 9, 11];
 function nommer(midi, j) { // la lettre lue si une altération suffit, sinon le nom courant

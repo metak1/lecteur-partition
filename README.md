@@ -21,6 +21,11 @@ Le dossier `site/` est entièrement statique : il peut être déposé tel quel c
 - `site/js/audio.js` moteur sonore, `vue.js` partition et clavier, `app.js` commandes, `bibliotheque.js` partitions importées (IndexedDB).
 - `site/partition.json` et `site/img/` : partition d'accueil. Pour la remplacer : `node outils/convertir.mjs ma-partition.pdf`.
 
+## Son du piano
+- `site/son/` : 30 notes en trois forces de frappe, en stéréo, et les bruits de relâchement. `audio.js` choisit l'enregistrement selon la force ; le son moyen se charge en premier, les autres pendant la lecture.
+- `interpretation.js` donne sa force à chaque note : nuances lues dans le PDF, mélodie en avant. Les soufflets (crescendo, decrescendo) ne sont pas lus.
+- `python tests/test_son.py` mesure régularité, justesse, réponse à la force et saturation.
+
 ## Doigtés conseillés
 - `site/js/doigtes.js` calcule les doigts de chaque main (écarts, passages du pouce, touches noires, notes tenues), suit les doigtés des manuels pour les gammes et arpèges, et respecte les doigtés imprimés que `extraire.js` lit dans le PDF. Le calcul se fait à l'ouverture : une partition déjà importée en profite aussi, seuls ses doigtés imprimés demandent une réimportation.
 - Dans le lecteur, en pause : toucher une note ouvre le choix du doigt (touches 1 à 5, Suppr pour revenir au conseil). Les corrections, en brun, restent dans le navigateur (`localStorage`, une entrée par partition) et le reste se recalcule autour. Réimporter le PDF crée une nouvelle partition, sans elles. Test : `python tests/test_correction.py`.
@@ -56,4 +61,4 @@ Le dossier `site/` est entièrement statique : il peut être déposé tel quel c
 `tests/generer.py` recrée les PDF de test.
 
 ## Licences
-Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0, convertis en mp3 mono. MuPDF : AGPL 3.0 (à respecter si le site est publié). Bravura (portées du cours et tests) : OFL. Morceaux des leçons : domaine public.
+Sons : Salamander Grand Piano, Alexander Holm, CC BY 3.0, trois forces de frappe, convertis en mp3 (`python outils/sons.py DOSSIER`, paquets npm `@audio-samples/piano-mp3-*`). MuPDF : AGPL 3.0 (à respecter si le site est publié). Bravura (portées du cours et tests) : OFL. Morceaux des leçons : domaine public.
