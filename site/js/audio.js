@@ -24,7 +24,7 @@ export class Moteur {
       try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* */ }
       this.muet = document.createElement('audio'); this.muet.loop = true; this.muet.setAttribute('playsinline', ''); this.muet.src = pisteMuette();
       this.pret = Promise.all([...this.octets].map(async ([m, p]) => {
-        this.sons.set(m, await preparer(c, await p.catch(() => prendre(fichier(m, 1)))));
+        try { this.sons.set(m, await preparer(c, await p.catch(() => prendre(fichier(m, 1))))); } catch { /* une note voisine la remplace */ }
       })).then(() => { this.octets.clear(); this.complet = this.completer(); });
     }
     if (this.ctx.state !== 'running') this.ctx.resume();
@@ -40,7 +40,7 @@ export class Moteur {
 
   // force de 0 à 1 : elle choisit l'enregistrement (doux, moyen, fort), puis règle le volume et l'éclat
   voix(midi, t, sortie, force = .62) {
-    force = Math.min(1, Math.max(.05, force)); const base = Math.min(108, Math.max(21, 21 + Math.round((midi - 21) / 3) * 3)), k = force < .46 ? 0 : force < .75 ? 1 : 2, c = this.couches[k].has(base) ? k : 1, s = this.couches[c].get(base); if (!s) return null;
+    force = Math.min(1, Math.max(.05, force)); let base = Math.min(108, Math.max(21, 21 + Math.round((midi - 21) / 3) * 3)); if (!this.sons.has(base)) base = [3, -3, 6, -6].map(e => base + e).find(b => this.sons.has(b)); const k = force < .46 ? 0 : force < .75 ? 1 : 2, c = this.couches[k].has(base) ? k : 1, s = this.couches[c].get(base); if (!s) return null;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain(), e = this.ctx.createBiquadFilter(); src.buffer = s.b; src.playbackRate.value = 2 ** ((midi - base) / 12);
     e.type = 'highshelf'; e.frequency.value = 2200; e.gain.value = Math.min(6, Math.max(-14, (force - CENTRES[c]) * 26)); g.gain.value = VOLUME * (force / .62) ** 1.4; src.connect(e); e.connect(g); g.connect(sortie); src.start(t, s.dec);
     const v = { src, g, midi, t, force, sortie }; src.onended = () => { this.actives.delete(v); g.disconnect(); }; return v;

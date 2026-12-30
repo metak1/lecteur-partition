@@ -7,7 +7,7 @@ const R = { vue: etroit ? 'defile' : 'page', tempo: 100, haut: true, bas: true, 
 const garder = () => { try { localStorage.setItem(CLE, JSON.stringify({ ...R, ...seance?.avant })); } catch { /* */ } }; // une séance ne change pas les réglages enregistrés
 let seance = null;
 
-const moteur = new Moteur(), vue = new Vue($('#zone')), clavier = new Clavier($('#clavier'), m => { if (mesure?.on && actif) { moteur.essai([m]); clavier.jouee(m, 'libre'); frapperMesure(m, performance.now()); return; } if (attente && !actif) { moteur.reveiller(); moteur.essai([m]); clavier.jouee(m, frapper(m)); return; } moteur.essai([m]); if (!moteur.joue) { choisir([]); clavier.allumer([{ midi: m }]); info(NOMS[m % 12] + (Math.floor(m / 12) - 1)); } });
+const moteur = new Moteur(), vue = new Vue($('#zone')), clavier = new Clavier($('#clavier'), m => { if (mesure?.on && actif) { moteur.essai([m]); clavier.jouee(m, 'libre'); frapperMesure(m, performance.now()); return; } if (attente) { if (actif) pause(); moteur.reveiller(); moteur.essai([m]); clavier.jouee(m, frapper(m)); return; } moteur.essai([m]); if (!moteur.joue) { choisir([]); clavier.allumer([{ midi: m }]); info(NOMS[m % 12] + (Math.floor(m / 12) - 1)); } });
 let P = null, id = null, pos = 0, passage = 0, attente = null, urls = [], actif = false, brut = null;
 
 // ---------- Partition ----------
@@ -115,19 +115,20 @@ function etape(t, inclus) {
 }
 function montrer() { const L = attente.notes.filter(n => !attente.faits.has(n.midi)); vue.surligner(L); clavier.allumer(midi.reglages.montrer ? L : []); info(midi.reglages.montrer ? 'Joue ' + lisible(L) : 'À toi'); }
 function frapper(m) { // -> 'juste', 'faux' ou 'libre'
-  suivi.activite('lecteur', piece()); if (!attente?.but || actif) return 'libre'; if (!attente.but.has(m)) { if (attente.admis.has(m)) return 'libre'; attente.rate = true; return 'faux'; }
+  suivi.activite('lecteur', piece()); if (!attente?.but || actif) return 'libre'; if (!attente.but.has(m)) { if (attente.admis.has(m)) return 'libre'; attente.rate = true; const o = attente.notes.find(n => n.midi % 12 === m % 12 && !attente.faits.has(n.midi)); info(`${NOMS[m % 12]}${Math.floor(m / 12) - 1}${o ? ` : joue plus ${m < o.midi ? 'haut' : 'bas'}` : midi.reglages.montrer ? ` ✗ ${lisible(attente.notes.filter(n => !attente.faits.has(n.midi)))}` : ' ✗'}`); return 'faux'; }
   attente.faits.add(m); if (attente.faits.size < attente.but.size) { montrer(); return 'juste'; } attente.vus++; if (!attente.rate) attente.justes++; visiter(vue.mesureA(pos), attente.rate); etape(pos, false); return 'juste';
 }
 function finAttente() { garderVisite(); attente = null; $('#piano').setAttribute('aria-pressed', false); veille(false); }
 $('#piano').onclick = async () => {
   if (seance) return finSeance(); if (mesure) { annulerMesure(); return; } if (attente) { finAttente(); if (!actif) placer(pos, null, false); return; } if (actif) pause(); annot.basculer(false); const D = difficiles(travail(), P.mesures.length);
-  const oui = midi.dialogue({ action: 'Commencer', montrer: true, texte: 'Coupe Haut ou Bas pour travailler une seule main. Sans piano, joue sur le clavier à l’écran.', son: () => moteur, modes: [
+  const oui = midi.dialogue({ action: 'Commencer', montrer: true, texte: 'Avec les deux mains, joue toutes les notes affichées. Coupe Haut ou Bas pour n’en travailler qu’une. Sans piano, joue sur le clavier à l’écran.', son: () => moteur, modes: [
     { v: 'attente', t: 'Sans tempo', d: 'La partition t’attend et avance quand tu joues les bonnes notes.' },
     { v: 'mesure', t: 'En mesure', d: 'Joue avec le métronome, puis découvre ton résultat : notes, rythme et nuances.' },
     { v: 'passages', t: 'Mes passages difficiles', non: !D.length, d: D.length ? `À travailler : ${D.slice(0, 3).map(nomPassage).join(', ')}.` : 'Joue d’abord la partition avec ton piano : l’appli notera les mesures à revoir.' }] });
-  const mode = await oui; if (!mode || !P) return; await moteur.reveiller(); if (mode === 'passages') return lancerSeance(D.slice(0, 3)); if (mode === 'mesure') return lancerMesure(); attente = { vus: 0, justes: 0 }; $('#piano').setAttribute('aria-pressed', true); veille(true); placer(pos);
+  const mode = await oui; if (!mode || !P) return; moteur.reveiller(); if (mode === 'passages') return lancerSeance(D.slice(0, 3)); if (mode === 'mesure') return lancerMesure(); attente = { vus: 0, justes: 0 }; $('#piano').setAttribute('aria-pressed', true); veille(true); placer(pos);
 };
-midi.ecouter(e => { if (e.type === 'on') { if (midi.reglages.son) moteur.enfoncer(e.midi, e.force); if (mesure?.on && actif) { frapperMesure(e.midi, e.timeStamp, e.force); clavier.jouee(e.midi, 'libre'); } else clavier.jouee(e.midi, frapper(e.midi)); } else if (e.type === 'off') moteur.relacher(e.midi); });
+midi.ecouter(e => { if (e.type === 'on') { if (attente && actif && !mesure) pause(); // jouer pendant l'écoute rend la main au pianiste
+  if (midi.reglages.son) moteur.enfoncer(e.midi, e.force); if (mesure?.on && actif) { frapperMesure(e.midi, e.timeStamp, e.force); clavier.jouee(e.midi, 'libre'); } else { clavier.jouee(e.midi, frapper(e.midi)); if (!attente && !actif && !mesure) info('Touche « Mon piano »'); } } else if (e.type === 'off') moteur.relacher(e.midi); });
 midi.reconnecter();
 
 // ---------- En mesure : jouer avec le métronome, puis voir le résultat ----------

@@ -44,7 +44,7 @@ Le dossier `site/` est entièrement statique : il peut être déposé tel quel c
 ## Reprises, piano MIDI, révision
 - `site/js/parcours.js` : ordre de jeu (reprises, fins numérotées, D.C., D.S., Fine, Coda) à partir des signes lus par `extraire.js`. Une partition importée avant cet ajout doit être réimportée.
 - Délai du piano (Bluetooth) : mesuré dans la fenêtre du piano (leçons et Technique), retiré de l'heure de chaque note dans `midi.js`. Test : `python tests/test_delai.py`.
-- `site/js/midi.js` : piano branché (Web MIDI : Chrome ou Edge, sur localhost ou en https), utilisé par le lecteur et les exercices.
+- `site/js/midi.js` : piano branché (Web MIDI : Chrome ou Edge, sur localhost ou en https), utilisé par le lecteur et les exercices.  Jouer pendant l’écoute remet la partition en attente. Test : `python tests/test_attente.py`.
 - `site/js/revision.js` : une question ratée revient après 1, 3, 7 et 14 jours.
 - `python tests/reprises.py` compare l'ordre de jeu à celui de LilyPond ; `python tests/test_piano.py mobile|bureau 1|2` teste le reste avec un piano simulé.
 
