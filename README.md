@@ -7,7 +7,7 @@ App web : importe un PDF de partition vectoriel, l'analyse **dans le navigateur*
 python lancer.py
 ```
 puis http://localhost:8000. Depuis un téléphone sur le même Wi-Fi : `python lancer.py --reseau`.
-Piano branché à un iPad : Safari ne gère pas le MIDI, il faut ouvrir l'adresse dans l'app gratuite Web MIDI Browser (non testé sur un vrai iPad) ; les étapes s'affichent dans l'appli avec l'icône de piano.
+Piano branché à un iPad : Safari ne gère pas le MIDI, il faut ouvrir l'adresse dans l'app gratuite Web MIDI Browser (vérifié avec le code que cette app ajoute aux pages, `python tests/test_webmidi_ios.py`, pas encore sur un vrai iPad) ; les étapes s'affichent dans l'appli avec l'icône de piano.
 Le dossier `site/` est entièrement statique : il peut être déposé tel quel chez n'importe quel hébergeur.
 
 ## Mettre en ligne

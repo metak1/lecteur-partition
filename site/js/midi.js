@@ -7,7 +7,9 @@ let essai = null; // pendant la mesure du délai, les notes ne vont qu'à elle
 export const possible = () => !!navigator.requestMIDIAccess;
 // iPad et iPhone : Safari (et Chrome, même moteur) ne reçoit pas les pianos ; l'iPad se présente comme un Mac tactile
 const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
-export const pianos = () => acces ? [...acces.inputs.values()].filter(i => i.state !== 'disconnected').map(i => i.name || 'Piano') : [];
+// Web MIDI Browser (iPad) donne une liste que ni « for…of » ni « [...] » ne savent parcourir, seulement forEach
+const entrees = () => { const L = []; acces?.inputs?.forEach(i => L.push(i)); return L; };
+export const pianos = () => entrees().filter(i => i.state !== 'disconnected').map(i => i.name || 'Piano');
 export const ecouter = f => { abonnes.add(f); return () => abonnes.delete(f); };
 const dire = o => { for (const f of [...abonnes]) f(o); };
 function recevoir(e) {
@@ -20,17 +22,17 @@ function recevoir(e) {
 // Chaque piano n'est ouvert qu'une fois : l'ouverture, même ratée, prévient la page et relancerait brancher() sans fin
 const vus = new Set();
 function brancher() {
-  for (const i of acces.inputs.values()) {
-    if (i.state === 'disconnected') { vus.delete(i.id); pris.delete(i.id); continue; } if (vus.has(i.id)) continue; vus.add(i.id); i.onmidimessage = recevoir;
-    i.open?.().then(() => { if (pris.delete(i.id)) dire({ type: 'etat' }); }, () => { pris.add(i.id); dire({ type: 'etat' }); });
+  for (const i of entrees()) {
+    if (i.state === 'disconnected') { vus.delete(i); pris.delete(i); continue; } if (vus.has(i)) continue; vus.add(i); i.onmidimessage = recevoir;
+    i.open?.().then(() => { if (pris.delete(i)) dire({ type: 'etat' }); }, () => { pris.add(i); dire({ type: 'etat' }); });
   } dire({ type: 'etat' });
 }
 export async function connecter() {
-  if (acces) { if (pris.size) { for (const id of pris) vus.delete(id); brancher(); } return; } if (!possible()) return; // piano pris ailleurs : un nouvel essai à chaque ouverture de la fenêtre
+  if (acces) { if (pris.size) { for (const i of pris) vus.delete(i); brancher(); } return; } if (!possible()) return; // piano pris ailleurs : un nouvel essai à chaque ouverture de la fenêtre
   try { acces = await navigator.requestMIDIAccess(); refus = false; acces.onstatechange = brancher; brancher(); } catch { refus = true; dire({ type: 'etat' }); }
 }
 // Au chargement : seulement si l'accès a déjà été accordé, pour ne rien demander sans geste
-export async function reconnecter() { try { if ((await navigator.permissions.query({ name: 'midi' })).state === 'granted') await connecter(); } catch { /* */ } }
+export async function reconnecter() { if (IOS && possible()) return connecter(); try { if ((await navigator.permissions.query({ name: 'midi' })).state === 'granted') await connecter(); } catch { /* */ } }
 const etat = () => { const L = pianos(); return !possible() ? IOS ? 'Safari ne peut pas recevoir un piano. Il faut passer par une app gratuite.' : 'Ce navigateur ne peut pas recevoir un piano. Utilise Chrome ou Edge, à l’adresse localhost ou en https.' : refus ? 'L’accès au piano a été refusé. Autorise les appareils MIDI dans les réglages du site, puis recharge la page.' : !acces ? 'Le navigateur va te demander l’autorisation d’utiliser ton piano.' : L.length && pris.size >= L.length ? `${[...new Set(L)].join(', ')} est détecté, mais une autre application l’utilise. Ferme-la (logiciel de musique, autre onglet), puis débranche et rebranche le piano.` : L.length ? `Piano branché : ${[...new Set(L)].join(', ')}. Joue une touche pour vérifier.` : IOS ? 'Aucun piano détecté. Allume-le, puis choisis-le dans le menu Bluetooth MIDI de cette app, pas dans les Réglages.' : 'Aucun piano détecté. Branche-le en USB et allume-le : il apparaîtra ici.'; };
 const AIDE = () => `<ol class="aide-ipad"><li>Installe <a href="https://apps.apple.com/app/id953846217" target="_blank" rel="noopener">Web MIDI Browser</a> depuis l’App Store.</li><li>Allume le piano et le Bluetooth, sans choisir le piano dans les Réglages.</li><li>Dans Web MIDI Browser, ouvre le menu Bluetooth MIDI et choisis ton piano.</li><li>Dans cette même app, ouvre l’adresse <b>${location.host}${location.pathname}</b></li><li>Touche de nouveau le bouton du piano : « Piano branché » doit s’afficher.</li></ol><p class="note">Cette app garde ses propres partitions et sa propre progression, à part de Safari.</p><p class="note">Le piano n’apparaît pas ? Ferme les autres apps de piano. S’il est déjà dans les Réglages Bluetooth, oublie-le, puis recommence.</p>`;
 // Mesure du délai : on joue avec le métronome, l'écart médian est ce qu'il faut compenser

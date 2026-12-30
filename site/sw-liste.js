@@ -72,7 +72,7 @@ self.LISTE = {
 "js/horsligne.js": "6a59615a3997",
 "js/interpretation.js": "879c8a7bc7fc",
 "js/mesure.js": "e1c8bccb9660",
-"js/midi.js": "fee81e70f953",
+"js/midi.js": "234281aee893",
 "js/onglets.js": "e7480f8104dc",
 "js/oreille.js": "4a2fe4b8f986",
 "js/ouvrier.js": "ab71f16bea52",
