@@ -13,7 +13,7 @@ Le dossier `site/` est entièrement statique : il peut être déposé tel quel c
 ## Mettre en ligne
 1. `python outils/publier.py` (à refaire avant **chaque** mise en ligne, sinon les appareils gardent l'ancienne version).
 2. Cloudflare > Workers & Pages > Create application > Pages > Upload assets : donner un nom, déposer le dossier `site`. Pour une mise à jour : même projet, nouveau déploiement.
-- En https, `site/sw.js` garde toute l'appli sur l'appareil (35 Mo) ; une mise à jour ne retélécharge que les fichiers modifiés et prend effet à l'ouverture suivante. En local, rien n'est gardé. Test : `python tests/test_horsligne.py`.
+- En https, `site/sw.js` garde toute l'appli sur l'appareil (35 Mo) ; une mise à jour ne retélécharge que les fichiers modifiés et s'applique dès qu'elle est téléchargée (ou se propose, si l'on est déjà en train d'utiliser la page). Sa date est affichée dans « Mes partitions ». En local, rien n'est gardé. Test : `python tests/test_horsligne.py`.
 - `python outils/icones.py` refait les icônes. Les pages demandent aux moteurs de recherche de ne pas les référencer (`noindex`).
 
 ## Organisation
