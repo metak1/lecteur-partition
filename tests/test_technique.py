@@ -48,7 +48,7 @@ try:
             ok('trois fois propre : +5 %', J('technique.tempo') == round(t0 * 1.05) and str(t0) in g.inner_text('.fiche'), g.inner_text('.bulle p')); shot('palier')
             for k in range(2): J("() => { document.querySelector('[data-m=metro]').click(); }"); attend("[...document.querySelectorAll('.bulle button')].some(b => b.textContent === 'Pas encore')", 40000); g.click('text=Pas encore')
             ok('deux ratés : -10 %', J('technique.tempo') < t0, str(J('technique.tempo')))
-            g.click('#midi'); J('brancher()'); g.click('#fen-piano [data-ok]'); g.wait_for_timeout(150); r = J(JOUER, {}); ok('jeu exact : propre', r['propre'] and r['bons'] == r['total'] and r['reg'] < 25, str(r)); shot('juge')
+            g.click('#midi'); J('brancher()'); g.click('#fen-piano footer button.plein'); g.wait_for_timeout(150); r = J(JOUER, {}); ok('jeu exact : propre', r['propre'] and r['bons'] == r['total'] and r['reg'] < 25, str(r)); shot('juge')
             va('#zigzag'); r = J(JOUER, {'rate': 4}); ok('notes sautées : pas propre', not r['propre'] and r['bons'] < r['total'], str(r['dit'])); shot('rate'); ok('notes manquées en rouge', g.locator('.ev.mauvais').count() == r['total'] - r['bons'])
             va('#lie-pique'); r = J(JOUER, {'dec': .07, 'faible': '04'}); ok('retard et doigt faible reconnus', any('après le métronome' in x for x in r['dit']) and any('4<sup>' in x and 'droite' in x for x in r['dit']), str(r['dit'])); ok('mains ensemble', r['total'] == 34 and r['bons'] == 34, str(r['bons']))
             va('#eclair'); g.wait_for_selector('.carte h2'); shot('eclair')

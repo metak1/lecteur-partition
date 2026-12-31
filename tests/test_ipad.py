@@ -21,7 +21,7 @@ try:
                 else: ok(f'{nom} {page} : étapes et adresse', aide == 5 and '127.0.0.1:8191/' + page in t and 'Safari' in t and pos)
                 g.screenshot(path=str(R / f'tests/captures/{nom}-{page[:4]}.png'))
             if nom == 'ipad-app':
-                g.goto('http://127.0.0.1:8191/technique.html#cinq'); g.wait_for_selector('.sys'); g.click('#midi'); g.evaluate('brancher()'); g.click('#fen-piano [data-ok]')
+                g.goto('http://127.0.0.1:8191/technique.html#cinq'); g.wait_for_selector('.sys'); g.click('#midi'); g.evaluate('brancher()'); g.click('#fen-piano footer button.plein')
                 g.evaluate("() => { for (let i = 0; i < 40; i++) document.querySelector('[data-t=\"1\"]').click(); }")
                 r = g.evaluate("""async () => { document.querySelector('[data-m=metro]').click(); const T = window.technique; while (!T.moteur?.joue) await new Promise(r => setTimeout(r, 10)); for (const p of T.P) { for (;;) { const q = T.moteur.position(); if (q.avant === undefined && q.b >= p.t || q.avant !== undefined && -q.avant >= p.t) break; await new Promise(r => setTimeout(r, 2)); } for (const l of p.L) midi(l.a.m); } while (!T.bilan) await new Promise(r => setTimeout(r, 30)); return T.bilan; }"""); ok('horodatage étranger : jeu bien jugé', r['propre'], str(r))
             ok(f'{nom} : aucune erreur', not err, str(err)); c.close()

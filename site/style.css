@@ -68,7 +68,7 @@ dialog h2 { margin: 0 0 10px; font-size: 19px; } dialog h3 { margin: 16px 0 4px;
 .lien { min-height: 0; padding: 0; border: 0; background: none; text-decoration: underline; color: var(--bleu); } .erreur { color: var(--erreur); } progress { width: 100%; accent-color: var(--plein); } a { color: var(--bleu); }
 
 .outil { display: flex; align-items: center; gap: 7px; min-height: 42px; flex: none; } .outil svg { width: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; } .outil .pt, .outil .t { stroke-width: 3.4; } .outil .t { stroke-linecap: butt; } .outil[aria-pressed=true] { background: var(--laiton); border-color: var(--laiton); color: #1d1604; }
-.case { display: block; margin: 12px 0 0; } .case input { width: 18px; height: 18px; margin: 0 6px 0 0; vertical-align: -3px; accent-color: var(--bleu); } .case small { color: var(--doux); font-size: 13px; } .etat-piano { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--trait); border-radius: var(--r); } .etat-piano[data-ok=true] { border-color: #2a9d5c; }
+.case { display: block; margin: 12px 0 0; } .case input { width: 18px; height: 18px; margin: 0 6px 0 0; vertical-align: -3px; accent-color: var(--bleu); } .case small { color: var(--doux); font-size: 13px; } .etat-piano { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--trait); border-radius: var(--r); } .etat-piano[data-branche=true] { border-color: #2a9d5c; }
 
 @media (max-width: 900px) { .reglages { gap: 8px 12px; } .tempo { flex: 1 1 150px; } }
 @media (max-width: 700px) {

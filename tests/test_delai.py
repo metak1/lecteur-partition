@@ -21,8 +21,8 @@ def cas(nom, port, f):
     finally: srv.terminate()
     return L
 def bluetooth(g, ok, ouvrir):
-    ouvrir(); t, d = g.evaluate(BATTRE, [.18, .02, 1]); ok('180 ms mesurés', abs(d - 180) <= 30, t); g.screenshot(path=str(R / 'tests/captures/delai.png')); g.click('#fen-piano [data-ok]')
-    r = g.evaluate(JOUER, .18); ok('jeu exact reconnu malgré le délai', r['propre'] and abs(r['moy']) < 35, str(r)); g.reload(); g.wait_for_selector('.sys'); g.click('#midi'); ok('délai gardé', f'{d} ms' in g.inner_text('.delai')); g.click('[data-zero]'); ok('remis à zéro', 'Mesure le délai' in g.inner_text('.delai')); g.click('#fen-piano [data-ok]')
+    ouvrir(); t, d = g.evaluate(BATTRE, [.18, .02, 1]); ok('180 ms mesurés', abs(d - 180) <= 30, t); g.screenshot(path=str(R / 'tests/captures/delai.png')); g.click('#fen-piano footer button.plein')
+    r = g.evaluate(JOUER, .18); ok('jeu exact reconnu malgré le délai', r['propre'] and abs(r['moy']) < 35, str(r)); g.reload(); g.wait_for_selector('.sys'); g.click('#midi'); ok('délai gardé', f'{d} ms' in g.inner_text('.delai')); g.click('[data-zero]'); ok('remis à zéro', 'Mesure le délai' in g.inner_text('.delai')); g.click('#fen-piano footer button.plein')
     r = g.evaluate(JOUER, .18); ok('sans compensation : en retard', not r['propre'] or any('après' in x for x in r['dit']), str(r))
 def limites(g, ok, ouvrir):
     ouvrir('apprendre.html'); t, d = g.evaluate(BATTRE, [.004, 0, 1]); ok('USB : presque rien', d <= 30, t); t, d2 = g.evaluate(BATTRE, [.1, 0, .4]); ok('trop peu de notes : refusé', d2 == d and 'Seulement' in t, t)
@@ -35,7 +35,7 @@ def erreurs(g, ok, ouvrir):
     g.click('[data-mesurer]'); g.wait_for_function("document.querySelector('.delai p').textContent.startsWith('Écoute')"); g.click('[data-mesurer]'); ok('arrêt', 'Mesure le délai' in g.inner_text('.delai')); g.click('[data-mesurer]'); g.wait_for_timeout(300); g.click('[data-non]'); g.click('[data-m=pas]'); a = g.evaluate('technique.attendu()'); g.evaluate('m => midi(m)', a[0]); ok('fermer rend les notes à l’exercice', g.evaluate('technique.attendu()') != a)
     g.click('[data-m=pas]'); g.click('[data-m=ecoute]'); g.wait_for_timeout(500); g.click('#midi'); ok('ouvrir la fenêtre arrête l’écoute', g.evaluate('technique.mode === null'))
 def long(g, ok, ouvrir):
-    ouvrir(); t, d = g.evaluate(BATTRE, [.4, .02, 1]); ok('400 ms mesurés', abs(d - 400) <= 30, t); g.click('#fen-piano [data-ok]'); r = g.evaluate(JOUER, .4); ok('dernières notes prises en compte', r['propre'], str(r))
+    ouvrir(); t, d = g.evaluate(BATTRE, [.4, .02, 1]); ok('400 ms mesurés', abs(d - 400) <= 30, t); g.click('#fen-piano footer button.plein'); r = g.evaluate(JOUER, .4); ok('dernières notes prises en compte', r['propre'], str(r))
 with ThreadPoolExecutor(5) as x: T = [x.submit(cas, n, 8200 + i, f) for i, (n, f) in enumerate([('bluetooth', bluetooth), ('limites', limites), ('rythme', rythme), ('erreurs', erreurs), ('long', long)])]
 for t in T:
     for c, n, d in t.result(): ko += not c; print('OK   ' if c else 'ECHEC', n, d)
