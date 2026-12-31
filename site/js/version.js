@@ -1,1 +1,1 @@
-export const VERSION = '31/12/2026 à 07:37'; // 02b62c6a1d06
+export const VERSION = '31/12/2026 à 17:26'; // 85ce3a5114fb

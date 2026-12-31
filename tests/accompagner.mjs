@@ -1,0 +1,24 @@
+// Suivi du pianiste par l'accompagnement, avec une horloge simulée. node tests/accompagner.mjs
+import { chemin, Allure, Accompagnateur } from '../site/js/accompagner.js';
+let ko = 0; const ok = (n, c, d = '') => { ko += !c; console.log(c ? 'OK   ' : 'ECHEC', n, d); }, eg = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const O = [{ a: 0, z: 8 }, { a: 0, z: 4 }, { a: 8, z: 12 }];
+ok('chemin simple', eg(chemin({ t: 1 }, { t: 3 }, { fin: 9 }), [{ a: 1, z: 3 }])); ok('jusqu’à la fin', eg(chemin({ t: 7 }, null, { fin: 9 }), [{ a: 7, z: 9 }]));
+ok('boucle', eg(chemin({ t: 7 }, { t: 4 }, { boucle: { debut: 4, fin: 8 } }), [{ a: 7, z: 8 }])); ok('boucle, une seule note', eg(chemin({ t: 5 }, { t: 5 }, { boucle: { debut: 4, fin: 8 } }), [{ a: 5, z: 8 }, { a: 4, z: 5 }]));
+ok('reprise', eg(chemin({ t: 7, passage: 0 }, { t: 1, passage: 1 }, { ordre: O }), [{ a: 7, z: 8 }, { a: 0, z: 1 }])); ok('passage entier sans note', eg(chemin({ t: 7, passage: 0 }, { t: 9, passage: 2 }, { ordre: O }), [{ a: 7, z: 8 }, { a: 0, z: 4 }, { a: 8, z: 9 }])); ok('reprises, fin', eg(chemin({ t: 2, passage: 1 }, null, { ordre: O }), [{ a: 2, z: 4 }, { a: 8, z: 12 }]));
+// Main droite en noires (jouée par le pianiste), main gauche en croches (par l'appli), à 120 : une noire = 0,5 s
+let T = 0; const minuteries = new Map(); let nb = 0; globalThis.setInterval = f => { minuteries.set(++nb, f); return nb; }; globalThis.clearInterval = i => minuteries.delete(i); performance.now = () => T * 1000;
+const notes = []; for (let k = 0; k < 32; k++) notes.push({ debut: k, duree: 1, midi: 72, portee: 0 }); for (let k = 0; k < 64; k++) notes.push({ debut: k / 2, duree: .5, midi: 40 + k % 3, portee: 1 }); notes.sort((a, b) => a.debut - b.debut);
+function jouer(quand, { ordre = notes, tenue } = {}) { // quand(k) : heure de la noire k
+  T = 0; minuteries.clear(); const m = { ctx: { state: 'running', get currentTime() { return T; } }, notes: ordre, bus: [0, 1], sons: { size: 1 }, vitesse: () => 2, journal: [], voix: (midi, t) => ({ midi, t, src: { stop() { this.arrete = true; } }, g: { gain: { value: 1 } } }), lacher(v, t) { v.fini = true; v.lache = t; } }, a = new Accompagnateur(m, 0), V = []; const voix = m.voix; m.voix = (...x) => { const v = voix(...x); V.push(v); return v; };
+  let k = 0, fin = null; a.depuis([], 0); while (T < 200 && fin === null) { T += .005; while (k < 32 && T >= quand(k)) { a.suite([{ a: k, z: k + 1 }], k + 1, k === 31 ? () => { fin = T; } : undefined); k++; } for (const f of [...minuteries.values()]) f(); } return { V: V.filter(v => !v.src.arrete), a, fin };
+}
+for (const [nom, r] of [['au tempo', 1], ['deux fois moins vite', 2], ['30 % plus vite', .7], ['très lentement', 4]]) {
+  const q = k => 1 + k * .5 * r, { V, a, fin } = jouer(q), E = V.map((v, i) => Math.abs(v.t - q(i / 2))).slice(16); ok(`${nom} : toutes les notes, une fois`, V.length === 64, V.length); ok(`${nom} : au bon moment`, Math.max(...E) < .04, `écart maximal ${Math.round(Math.max(...E) * 1000)} ms`); ok(`${nom} : allure trouvée`, Math.abs(a.allure.r - 1 / r) < .06 / r, a.allure.r.toFixed(2)); ok(`${nom} : s'arrête à la fin`, Math.abs(fin - q(31) - .5 * r) < .1);
+}
+{ const q = k => 1 + k * .5 + (k >= 10 ? 5 : 0), { V, a } = jouer(q), i = V.findIndex(v => v.t > 5.9); ok('hésitation : l’appli attend', i === 20 && Math.abs(V[20].t - q(10)) < .03, `${i} ${V[i].t.toFixed(2)}`); ok('hésitation : repart à la même allure', V.length === 64 && Math.abs(a.allure.r - 1) < .03 && Math.abs(V[21].t - q(10) - .25) < .03); ok('hésitation : la note reste tenue', V[19].lache >= q(10) - .01, V[19].lache); }
+{ let s = 1; const H = [1]; for (let k = 1; k < 32; k++) H.push(s += .5 * (1 + .6 * k / 31)); const { V } = jouer(k => H[k]), E = V.map((v, i) => i % 2 ? Math.abs(v.t - (H[(i - 1) / 2] + (H[(i + 1) / 2] ?? H[31] + .8)) / 2) : 0); ok('ralenti progressif suivi', V.length === 64 && Math.max(...E) < .05, `écart maximal ${Math.round(Math.max(...E) * 1000)} ms`); }
+{ const { V } = jouer(k => 1 + k * .5 + (k % 2 ? .03 : -.03)); ok('jeu irrégulier : aucune note perdue', V.length === 64, V.length); }
+{ const basse = notes.filter(n => !n.portee).concat([0, 1, 2, 3, 4, 5, 6, 7].map(k => ({ debut: k * 4 + .5, duree: 3.5, midi: 36, portee: 1 }))).sort((a, b) => a.debut - b.debut), q = k => 1 + (k < 8 ? k * .5 : 4 + (k - 8) * .15), { V } = jouer(q, { ordre: basse }); ok('pianiste en avance : la basse longue est rattrapée', V.length === 8, V.length); }
+{ const { V, fin } = jouer(k => 1 + (k < 8 ? k * .5 : 3.5 + (k - 7) * .04)); ok('pianiste très en avance : sans erreur', V.length >= 40 && fin !== null, V.length); }
+{ const A = new Allure(); A.noter(.5, .5); A.noter(.5, 4); ok('une hésitation est ignorée', A.r === 1); A.noter(.5, 2); ok('deux de suite : vrai changement', A.r < .7, A.r.toFixed(2)); }
+console.log('ÉCHECS :', ko); process.exit(ko ? 1 : 0);
